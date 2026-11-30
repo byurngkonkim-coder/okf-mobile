@@ -77,15 +77,18 @@
         if (r.error) return no(new Error(r.error));
         S.token = r.access_token;
         S.tokenExp = Date.now() + (r.expires_in - 60) * 1000;
-        sessionStorage.setItem('okfm_tok', JSON.stringify([S.token, S.tokenExp]));
+        // 앱을 닫았다 열어도 1시간 안이면 다시 로그인하지 않게 localStorage(개인 폰 전제, 토큰 유효 1시간·드라이브 권한만)
+        localStorage.setItem('okfm_tok', JSON.stringify([S.token, S.tokenExp]));
+        ls.set('was_signed_in', '1');
         ok();
       };
+      // prompt '' = 이미 동의한 권한이면 동의 화면(=「확인되지 않은 앱」 경고)을 건너뛴다. 처음 한 번은 구글이 알아서 띄운다.
       tc.requestAccessToken({ prompt: prompt || '' });
     });
   }
   function restoreToken() {
     try {
-      const [t, e] = JSON.parse(sessionStorage.getItem('okfm_tok') || '[]');
+      const [t, e] = JSON.parse(localStorage.getItem('okfm_tok') || '[]');
       if (t && e > Date.now()) { S.token = t; S.tokenExp = e; }
     } catch (_) { /* 없음 */ }
   }
@@ -96,7 +99,7 @@
   async function gapi(url, opt) {
     if (!signedIn()) throw new AuthError('로그인이 필요합니다');
     const r = await fetch(url, { ...(opt || {}), headers: { Authorization: 'Bearer ' + S.token, ...((opt || {}).headers || {}) } });
-    if (r.status === 401) { S.token = null; sessionStorage.removeItem('okfm_tok'); throw new AuthError('로그인이 만료됐습니다'); }
+    if (r.status === 401) { S.token = null; localStorage.removeItem('okfm_tok'); throw new AuthError('로그인이 만료됐습니다'); }
     if (!r.ok) throw new Error(`드라이브 오류 ${r.status}`);
     return r;
   }
@@ -174,10 +177,12 @@
       <h2>OKF 지식위키</h2>
       <p class="muted">본인 구글 계정으로 로그인하면 구글 드라이브에 올라간 위키를 조회합니다.</p>
       ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
-      ${noClient ? '<p class="warn">config.js 에 OAuth 클라이언트 ID 가 비어 있습니다.</p>' : '<button id="btn-login" class="primary">구글 로그인</button>'}
+      ${noClient ? '<p class="warn">config.js 에 OAuth 클라이언트 ID 가 비어 있습니다.</p>'
+        : `<button id="btn-login" class="primary">${ls.get('was_signed_in') ? '계속하기 (구글 연결)' : '구글 로그인'}</button>`}
     </section>`;
     const b = document.getElementById('btn-login');
-    if (b) b.onclick = () => login('consent').then(route).catch(e => viewLogin('로그인 실패: ' + e.message));
+    // 구글 정책상 토큰 갱신은 버튼 누름(사용자 동작)이 있어야 창을 띄울 수 있다 — 1시간 지나면 이 버튼 한 번
+    if (b) b.onclick = () => login('').then(route).catch(e => viewLogin('로그인 실패: ' + e.message));
   }
   function viewNoData() {
     $view.innerHTML = `<section class="center"><h2>아직 데이터가 없습니다</h2>
@@ -396,7 +401,7 @@
     const lo = document.getElementById('btn-logout');
     if (lo) lo.onclick = () => {
       if (S.token && window.google) google.accounts.oauth2.revoke(S.token, () => {});
-      S.token = null; sessionStorage.removeItem('okfm_tok'); cacheClear().then(() => location.replace('#/'));
+      S.token = null; localStorage.removeItem('okfm_tok'); cacheClear().then(() => location.replace('#/'));
       viewLogin('로그아웃했습니다.');
     };
   }
@@ -429,6 +434,8 @@
   window.addEventListener('hashchange', route);
   restoreToken();
   if (LOCAL) setStatus('로컬 시험');
+  // 홈 화면 설치(크롬 「앱 설치」)용 — sw.js 는 화면 파일만 다룬다
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   // GIS 스크립트는 async — 로그인 버튼을 누를 때 준비돼 있으면 된다
   route();
 })();
