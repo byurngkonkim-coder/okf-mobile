@@ -8,11 +8,11 @@
   const API = 'https://www.googleapis.com/drive/v3';
   // 로컬 시험: localhost 에서 ?local=1 이면 드라이브 대신 ./_local/(mobile_pack 사본)을 읽는다. 배포본에는 _local 이 없다.
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('local');
-  const C = { id: 0, title: 1, cat: 2, sum: 3, snip: 4, tags: 5, chars: 6, date: 7, type: 8, shard: 9, rel: 10 };
+  const C = { id: 0, title: 1, cat: 2, sum: 3, snip: 4, tags: 5, chars: 6, date: 7, type: 8, shard: 9, rel: 10, nb: 12 };
   const CATEGORIES = ['전자무역 & 비즈니스', '관세행정 & 컨설팅', '경영 & 전략 기획', '일반 지식 & 도구',
     'AI & 테크놀로지', '인문·신앙 & 라이프', '글로벌 어학 & 영어', '생산성 & 도구'];
 
-  const S = { token: null, tokenExp: 0, index: null, lex: null, cat: '', shardMem: new Map(), inboxId: null, last: null };
+  const S = { token: null, tokenExp: 0, index: null, lex: null, cat: '', nb: '', shardMem: new Map(), inboxId: null, last: null };
   const $view = document.getElementById('view');
   const $status = document.getElementById('status');
 
@@ -192,8 +192,10 @@
 
   function viewHome(q) {
     q = q || '';
-    const chips = [''].concat(S.index.cats.filter(Boolean)).map(c =>
-      `<button class="chip${S.cat === c ? ' on' : ''}" data-cat="${esc(c)}">${esc(c || '전체')}</button>`).join('');
+    // 분야 칩 앞에 포털 탭과 같은 묶음 두 개(12-01): 🧩 주제허브 · 📓 NotebookLM 노트북(소스분석)
+    const label = c => ({ '': '전체', [HUB]: '🧩 주제허브', [NB]: '📓 NotebookLM 노트북' }[c] || c);
+    const chips = ['', HUB, NB].concat(S.index.cats.filter(Boolean)).map(c =>
+      `<button class="chip${S.cat === c ? ' on' : ''}" data-cat="${esc(c)}">${esc(label(c))}</button>`).join('');
     $view.innerHTML = `<form id="f-search" class="searchbar">
         <input id="q" type="search" placeholder="검색어 (제목·태그·요약)" value="${esc(q)}" autocomplete="off" enterkeyhint="search">
         <button class="primary">검색</button></form>
@@ -202,15 +204,55 @@
     document.getElementById('f-search').onsubmit = e => {
       e.preventDefault();
       const v = document.getElementById('q').value.trim();
-      location.hash = v ? '#/search/' + encodeURIComponent(v) : '#/';
+      if (S.nb) location.hash = '#/nb/' + encodeURIComponent(S.nb) + (v ? '/' + encodeURIComponent(v) : '');
+      else location.hash = v ? '#/search/' + encodeURIComponent(v) : '#/';
     };
-    $view.querySelectorAll('.chip').forEach(b => b.onclick = () => { S.cat = b.dataset.cat; viewHome(q); });
+    $view.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+      S.cat = b.dataset.cat; S.nb = '';
+      if (location.hash.startsWith('#/nb/')) location.hash = q ? '#/search/' + encodeURIComponent(q) : '#/'; else viewHome(q);
+    });
+    const on = $view.querySelector('.chip.on');
+    if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     renderResults(q);
+  }
+  const HUB = '@hub', NB = '@nb';
+  const isHub = r => r[C.id].includes('_허브_재구성');
+  function catFilter() {
+    const D = S.index.docs;
+    if (S.cat === HUB) return i => isHub(D[i]);
+    if (S.cat === NB) return S.nb ? (i => D[i][C.nb] === S.nb) : (i => !!D[i][C.nb]);
+    const catNo = S.cat ? S.index.cats.indexOf(S.cat) : -1;
+    return catNo >= 0 ? (i => D[i][C.cat] === catNo) : null;
+  }
+  // 노트북 목록 — 노트북마다 소스 수·최근 날짜, 최근 것부터
+  function renderNotebooks(box) {
+    const m = new Map();
+    S.index.docs.forEach(r => {
+      const n = r[C.nb]; if (!n) return;
+      const e = m.get(n) || { n, c: 0, d: '' };
+      e.c++; if ((r[C.date] || '') > e.d) e.d = r[C.date] || '';
+      m.set(n, e);
+    });
+    const list = [...m.values()].sort((a, b) => b.d.localeCompare(a.d) || a.n.localeCompare(b.n));
+    box.innerHTML = `<h3 class="sec">NotebookLM 노트북 ${list.length.toLocaleString()}개</h3>` + (list.length
+      ? list.map(e => `<a class="card" href="#/nb/${encodeURIComponent(e.n)}"><div class="card-title">📓 ${esc(e.n)}</div>
+          <div class="card-meta">소스 ${e.c.toLocaleString()}건${e.d ? ' · 최근 ' + esc(e.d) : ''}</div></a>`).join('')
+      : '<p class="muted center">노트북 정보가 아직 없습니다.<br>PC 가 새 색인을 올리면 보입니다.</p>');
   }
   function renderResults(q) {
     const box = document.getElementById('results');
-    const catNo = S.cat ? S.index.cats.indexOf(S.cat) : -1;
-    const filt = catNo >= 0 ? (i => S.index.docs[i][C.cat] === catNo) : null;
+    const filt = catFilter();
+    if (!q && S.cat === NB && !S.nb) return renderNotebooks(box);
+    const nbHead = S.nb ? `<p class="small"><a href="#/" data-nbback>← 노트북 목록</a></p><h2>📓 ${esc(S.nb)}</h2>` : '';
+    if (!q && (S.cat === HUB || S.nb)) {
+      // 주제허브·한 노트북은 전부(날짜 순) — 최근 30건으로 자르지 않는다
+      const idx = uniqTitle(S.index.docs.map((r, i) => i).filter(filt)
+        .sort((a, b) => (S.index.docs[b][C.date] || '').localeCompare(S.index.docs[a][C.date] || '')));
+      box.innerHTML = nbHead + `<h3 class="sec">${S.nb ? '소스' : '주제허브'} ${idx.length.toLocaleString()}건</h3>` +
+        (idx.length ? idx.map(i => docCard(i)).join('') : '<p class="muted center">아직 없습니다.</p>');
+      bindNbBack(box);
+      return;
+    }
     if (!q) {
       // 검색어가 없으면 최근 문서 — 오늘보다 뒤 날짜(파일명 코드를 날짜로 잘못 읽은 2108-03-05 등)는 뺀다
       const today = new Date().toISOString().slice(0, 10);
@@ -220,8 +262,13 @@
       return;
     }
     const hits = uniqTitle(OKFMobileSearch.search(S.lex, q, filt).map(h => h.i));
-    box.innerHTML = `<h3 class="sec">검색 결과 ${hits.length.toLocaleString()}건</h3>` +
+    box.innerHTML = nbHead + `<h3 class="sec">검색 결과 ${hits.length.toLocaleString()}건</h3>` +
       (hits.length ? hits.slice(0, 50).map(i => docCard(i)).join('') : '<p class="muted center">결과가 없습니다. 다른 낱말로 찾아보세요.</p>');
+    bindNbBack(box);
+  }
+  function bindNbBack(box) {
+    const a = box.querySelector('[data-nbback]');
+    if (a) a.onclick = e => { e.preventDefault(); S.nb = ''; S.cat = NB; location.hash = '#/'; };
   }
 
   async function viewDoc(i) {
@@ -419,10 +466,17 @@
     document.getElementById('btn-back').hidden = !h;
     if (!signedIn()) { document.getElementById('tabs').hidden = true; viewLogin(); return; }
     document.getElementById('tabs').hidden = false;
-    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === ({ '': 'home', search: 'home', doc: 'home' }[page] || page)));
+    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === ({ '': 'home', search: 'home', doc: 'home', nb: 'home' }[page] || page)));
     try {
       if (!S.index && !(await loadIndex())) { viewNoData(); return; }
       if (page === 'doc') return viewDoc(Number(arg));
+      if (page === 'nb') {
+        // #/nb/<노트북>[/<검색어>] — 노트북 이름에 / 가 있을 수 있어 디코드 전 주소로 나눈다
+        const [n, nq] = location.hash.replace(/^#\/nb\//, '').split('/').map(decodeURIComponent);
+        S.cat = NB; S.nb = n || '';
+        return viewHome(nq || '');
+      }
+      S.nb = '';
       if (page === 'search') return viewHome(arg);
       if (page === 'ask') return viewAsk();
       if (page === 'new') return viewNew();
