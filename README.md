@@ -13,7 +13,7 @@
 | `gdrive:OKF_mobile/okf_index.json.gz` | 색인(정본 전체 — 제목·요약·스니펫·태그·관련문서, 약 6MB) |
 | `gdrive:OKF_mobile/shards/sNNNN.json.gz` | 본문 묶음 4,096개(문서를 열 때 그 묶음만 받는다) |
 | `gdrive:OKF_mobile_inbox/` | 폰이 만든 등록 폴더. PC 가 들여오면 `done/` 으로 옮긴다 |
-| `_tools/mobile_sync.py` | `pack` · `push` · `inbox` (02 배치 [2-0m]·[4-c] 가 부른다, 담당 PC 는 `_config/mobile_sync.json`) |
+| `_tools/mobile_sync.py` | `pack` · `push` · `inbox` (inbox 는 02 배치 [2-0m], push 는 `refresh.py` 끝·포털 감시기 색인 뒤에 자동, 담당 PC 는 `_config/mobile_sync.json`) |
 
 ## 1회 설정 — Google Cloud OAuth 클라이언트 (사용자가 직접)
 
@@ -30,6 +30,8 @@
 ## 배포 — GitHub Pages
 
 `wiki_mobile/` 안의 파일(`_local` 제외)을 별도 저장소 루트에 올리고 Settings → Pages → `main` 브랜치 루트.
+화면을 고친 뒤 배포: `python -X utf8 _tools/deploy_mobile.py -m "<커밋 메시지>"` (`--dry-run` 은 바뀐 파일만 본다). 반영 1~2분.
+배색·글꼴은 PC 포털(`wiki_portal/style.css`·`index.html` 색표)과 같다 — 한쪽을 바꾸면 다른 쪽도 맞출 것. 아이콘은 포털 로고(`logo.svg` = `wiki_portal/assets/favicon.svg` 사본)에서 만든 PNG.
 접속 주소: `https://<GitHub계정>.github.io/<저장소>/`
 
 ## 폰에서 쓰기
@@ -37,7 +39,7 @@
 1. 위 주소 접속 → 구글 로그인(본인 계정)
 2. 처음 한 번 색인(약 6MB)을 받아 폰에 저장 — 이후엔 PC 가 새로 올렸을 때만 다시 받는다
 3. 「설정」에서 Gemini API 키 입력(그 폰 브라우저에만 저장). AI 질문은 검색 상위 6건 발췌를 Gemini 로 보낸다(내부문서 포함 — 2026-11-30 사용자 결정)
-4. 크롬 메뉴 → 「홈 화면에 추가」로 앱처럼 쓸 수 있다
+4. 크롬 메뉴 → 「앱 설치」(또는 「홈 화면에 추가」) — 아이콘으로 바로 열린다. 로그인은 그 폰에 남고, 1시간 지나면 「계속하기」 한 번
 
 ## PC 쪽 점검
 
