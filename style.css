@@ -1,68 +1,125 @@
+/* PC 포털(wiki_portal/style.css · index.html 색표)과 같은 「따뜻한 미색 종이」 배색 (2026-12-01).
+   순백·순흑 대신 미색·먹색, 강조색은 차분한 남청 1가지. 글꼴 Pretendard. 값을 바꾸면 포털과 같이 바꿀 것. */
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
 :root {
-  --bg: #f6f7f9; --fg: #1f2937; --muted: #6b7280; --card: #fff; --line: #e5e7eb;
-  --brand: #1e3a5f; --accent: #2563eb; --warn: #b45309; --chip: #eef2f7;
-  --tabs-h: 60px;
+  --bg: #f3efe7;          /* 포털 --bg-primary */
+  --card: #fbf9f4;        /* --bg-surface (Tailwind white) */
+  --side: #f5f2eb;        /* slate-50 */
+  --chip: #ece7dd;        /* slate-100 */
+  --line: #ded7c9;        /* slate-200 · --border-color */
+  --fg: #2f2b25;          /* --text-main */
+  --muted: #6b6458;       /* slate-500 */
+  --accent: #436186;      /* accent-600 */
+  --accent-soft: #eef2f6; /* accent-50 */
+  --warn: #8f6629;        /* amber-600 */
+  --ok: #3f6a4e;          /* emerald-600 */
+  --shadow: 0 1px 2px rgba(60, 45, 20, .05), 0 4px 12px rgba(60, 45, 20, .06);
+  --shadow-hi: 0 10px 25px -5px rgba(60, 45, 20, .08), 0 8px 10px -6px rgba(60, 45, 20, .06);
+  --head-bg: rgba(251, 249, 244, .9);
+  --tabs-h: 62px;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0f172a; --fg: #e5e7eb; --muted: #94a3b8; --card: #1e293b; --line: #334155;
-    --brand: #0b1220; --accent: #60a5fa; --warn: #fbbf24; --chip: #273449; }
+  :root {
+    --bg: #191714; --card: #262320; --side: #1f1d1a; --chip: #322e28; --line: #3a352e;
+    --fg: #e3ddd1; --muted: #a1988a; --accent: #7f9cbd; --accent-soft: #2c3038;
+    --warn: #d9b873; --ok: #8fb89a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-hi: 0 10px 25px -5px rgba(0, 0, 0, .3);
+    --head-bg: rgba(38, 35, 32, .9);
+  }
 }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Noto Sans KR", sans-serif;
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.65 'Pretendard', -apple-system, BlinkMacSystemFont, 'Noto Sans KR', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; word-break: keep-all;
   padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
+::selection { background: var(--accent); color: #fff; }
 a { color: var(--accent); text-decoration: none; }
-code { font-size: .9em; background: var(--chip); padding: 1px 4px; border-radius: 4px; }
+code { font-size: .88em; background: var(--chip); padding: 1px 5px; border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
+/* 상단 — 포털 헤더처럼 반투명 미색 + 아래 선 + 로고 */
 header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px; background: var(--brand); color: #fff; }
-header #brand { color: #fff; font-weight: 700; }
-header #status { margin-left: auto; font-size: 12px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-button.icon { background: none; border: 0; color: #fff; font-size: 22px; padding: 0 6px; min-height: 40px; }
+  padding: 0 12px; padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top));
+  background: var(--head-bg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line); }
+header #brand { display: flex; align-items: center; gap: 9px; color: var(--fg); font-weight: 800; font-size: 17px; letter-spacing: -.01em; }
+header #brand img { width: 28px; height: 28px; border-radius: 8px; }
+header #status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
+button.icon { background: none; border: 0; box-shadow: none; color: var(--muted); font-size: 22px; padding: 0 6px; margin: 0; min-height: 40px; }
 
-main { padding: 12px; max-width: 760px; margin: 0 auto; }
-h2 { margin: 8px 0 12px; font-size: 20px; }
-h3.sec { font-size: 14px; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+main { padding: 14px 14px 20px; max-width: 760px; margin: 0 auto; }
+h2 { margin: 8px 0 12px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+h3.sec { font-size: 13px; color: var(--muted); margin: 20px 2px 8px; font-weight: 700; letter-spacing: .02em; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .warn { color: var(--warn); }
 .center { text-align: center; }
-section.center { padding-top: 15vh; }
+section.center { padding-top: 14vh; }
+section.center h2 { font-size: 23px; }
 
-button { font: inherit; min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line);
-  background: var(--card); color: var(--fg); margin: 6px 6px 6px 0; }
-button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+/* 단추·입력 — 포털의 둥근 모서리(rounded-xl)·연한 선 */
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--fg); margin: 6px 6px 6px 0; box-shadow: 0 1px 2px rgba(60, 45, 20, .05); }
+button:active { transform: translateY(1px); }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 2px 6px rgba(67, 97, 134, .25); }
 button:disabled { opacity: .5; }
 
-.searchbar { display: flex; gap: 6px; }
+.searchbar { display: flex; gap: 6px; align-items: center; }
 .searchbar input { flex: 1; }
-input, select, textarea { font: inherit; width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line);
-  background: var(--card); color: var(--fg); min-height: 44px; }
-label { display: block; margin: 10px 0; font-size: 14px; color: var(--muted); }
-label input, label select, label textarea { margin-top: 4px; color: var(--fg); }
+.searchbar button { margin: 0; }
+input, select, textarea { font: inherit; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--fg); min-height: 44px; outline: none; transition: border-color .15s, box-shadow .15s; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .75; }
+label { display: block; margin: 12px 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+label input, label select, label textarea { margin-top: 5px; color: var(--fg); font-weight: 400; }
 
-.chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
-.chip { white-space: nowrap; min-height: 36px; padding: 4px 12px; margin: 0; border-radius: 18px; background: var(--chip); border: 0; font-size: 14px; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { white-space: nowrap; min-height: 34px; padding: 4px 13px; margin: 0; border-radius: 999px; background: var(--chip);
+  border: 1px solid transparent; box-shadow: none; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .chip.on { background: var(--accent); color: #fff; }
 
-.card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 8px 0; color: var(--fg); }
-.card-title { font-weight: 600; line-height: 1.4; }
-.card-meta { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
-.card-sum { font-size: 14px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* 문서 카드 — 포털 카드처럼 미색 면 + 연한 선 + 따뜻한 그림자 */
+.card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; margin: 9px 0;
+  color: var(--fg); box-shadow: var(--shadow); transition: box-shadow .15s, border-color .15s; }
+.card:active { border-color: var(--accent); box-shadow: var(--shadow-hi); }
+.card-title { font-weight: 700; line-height: 1.42; letter-spacing: -.005em; }
+.card-meta { font-size: 12px; color: var(--muted); margin: 3px 0 5px; }
+.card-sum { font-size: 14px; line-height: 1.55; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
-.doc h1 { font-size: 21px; line-height: 1.35; margin: 4px 0; }
-.tags { margin: 6px 0; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; }
-.md { overflow-wrap: anywhere; }
+/* 문서 본문 — 종이 한 장 */
+article.doc { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 16px 8px; box-shadow: var(--shadow); }
+article.doc .card { box-shadow: none; background: var(--side); }
+.doc h1 { font-size: 21px; line-height: 1.38; margin: 2px 0 4px; font-weight: 800; letter-spacing: -.01em; }
+.tags { margin: 8px 0 4px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; }
+.tags a { background: var(--accent-soft); padding: 2px 9px; border-radius: 999px; font-weight: 600; }
+.md { overflow-wrap: anywhere; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; }
+.md h1, .md h2, .md h3 { line-height: 1.4; letter-spacing: -.01em; }
+.md h2 { font-size: 18px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.md h3 { font-size: 16px; margin: 16px 0 6px; }
 .md table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
-.md th, .md td { border: 1px solid var(--line); padding: 4px 8px; }
-.md pre { overflow-x: auto; background: var(--chip); padding: 10px; border-radius: 8px; font-size: 13px; }
-.md img { max-width: 100%; }
-.md blockquote { margin: 8px 0; padding: 4px 12px; border-left: 4px solid var(--accent); background: var(--chip); }
-.answer { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px; }
-.srcs { padding-left: 20px; font-size: 14px; }
+.md th, .md td { border: 1px solid var(--line); padding: 5px 9px; }
+.md th { background: var(--side); }
+.md pre { overflow-x: auto; background: var(--side); border: 1px solid var(--line); padding: 10px; border-radius: 10px; font-size: 13px; }
+.md pre code { background: none; padding: 0; }
+.md img { max-width: 100%; border-radius: 8px; }
+.md blockquote { margin: 10px 0; padding: 6px 14px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+.answer { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 16px; box-shadow: var(--shadow); }
+.answer.md { margin-top: 12px; }
+.srcs { padding-left: 22px; font-size: 14px; }
+.srcs li { margin: 3px 0; }
 
-nav#tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; background: var(--card);
+/* 아래 탭 — 반투명 미색, 선택 탭은 남청 + 위 막대 */
+nav#tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex;
+  background: var(--head-bg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); height: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
-nav#tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px; color: var(--muted); }
-nav#tabs a span { font-size: 11px; }
-nav#tabs a.on { color: var(--accent); }
+nav#tabs a { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  font-size: 19px; color: var(--muted); filter: grayscale(1); opacity: .75; }
+nav#tabs a span { font-size: 11px; font-weight: 600; }
+nav#tabs a.on { color: var(--accent); filter: none; opacity: 1; }
+nav#tabs a.on::before { content: ''; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }

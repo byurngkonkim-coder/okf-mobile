@@ -212,8 +212,9 @@
     const catNo = S.cat ? S.index.cats.indexOf(S.cat) : -1;
     const filt = catNo >= 0 ? (i => S.index.docs[i][C.cat] === catNo) : null;
     if (!q) {
-      // 검색어가 없으면 최근 문서
-      const idx = S.index.docs.map((r, i) => i).filter(i => !filt || filt(i))
+      // 검색어가 없으면 최근 문서 — 오늘보다 뒤 날짜(파일명 코드를 날짜로 잘못 읽은 2108-03-05 등)는 뺀다
+      const today = new Date().toISOString().slice(0, 10);
+      const idx = S.index.docs.map((r, i) => i).filter(i => (!filt || filt(i)) && (S.index.docs[i][C.date] || '') <= today)
         .sort((a, b) => (S.index.docs[b][C.date] || '').localeCompare(S.index.docs[a][C.date] || '')).slice(0, 30);
       box.innerHTML = `<h3 class="sec">최근 문서</h3>` + idx.map(i => docCard(i)).join('');
       return;

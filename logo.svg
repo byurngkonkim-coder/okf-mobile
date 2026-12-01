@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#8b5cf6" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#grad)" filter="url(#shadow)"/>
+  <!-- Open Book / Wiki Icon -->
+  <path d="M18 22C18 19.7909 19.7909 18 22 18H30C31.1046 18 32 18.8954 32 20V46C32 44.8954 31.1046 44 30 44H22C19.7909 44 18 45.7909 18 48V22Z" fill="white" fill-opacity="0.95"/>
+  <path d="M46 22C46 19.7909 44.2091 18 42 18H34C32.8954 18 32 18.8954 32 20V46C32 44.8954 32.8954 44 34 44H42C44.2091 44 46 45.7909 46 48V22Z" fill="white" fill-opacity="0.8"/>
+  <circle cx="32" cy="16" r="3" fill="#facc15"/>
+</svg>
