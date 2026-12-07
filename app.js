@@ -280,15 +280,79 @@
       <div class="card-meta">${esc(catName(r))}${r[C.date] ? ' · ' + esc(r[C.date]) : ''} · ${Number(r[C.chars]).toLocaleString()}자</div>
       ${r[C.tags] ? `<div class="tags">${r[C.tags].split(' ').map(t => `<a href="#/search/${encodeURIComponent(t)}">#${esc(t)}</a>`).join(' ')}</div>` : ''}
       <div id="body" class="md"><p class="muted">본문 받는 중…</p></div>
+      ${r[C.nb] ? aiBoxHtml() : ''}
       ${rel ? `<h3 class="sec">관련 문서</h3>${rel}` : ''}</article>`;
     window.scrollTo(0, 0);
     try {
       const body = await docBody(i);
       document.getElementById('body').innerHTML = body ? md(body) : '<p class="muted">본문이 비어 있습니다.</p>';
+      if (r[C.nb] && body) bindAiBox(r, body);
     } catch (e) { onErr(e, '본문을 받지 못했습니다'); }
   }
 
+  // 도서분석(NotebookLM 소스분석) 문서를 Gemini 로 다시 정리·질문(12-07). 내부문서(내부분석_*)는 notebook 이 비어 대상이 아니다.
+  const AI_ACTS = {
+    sum: ['📝 핵심 요약', '이 문서의 핵심을 5~7개 항목으로 요약하라. 각 항목은 한두 문장.'],
+    map: ['🗺️ 한눈에 보기', '이 책(문서)을 한눈에 보이게 정리하라: ① 한 줄 주제 ② 장(또는 큰 덩어리)별 핵심 한 줄씩 ③ 핵심 개념 5개와 뜻 ④ 전체 흐름. 표나 목록을 써라.'],
+    act: ['✅ 실천 포인트', '이 문서에서 독자가 바로 실천할 수 있는 행동을 5개 뽑고, 각각 근거가 된 본문 내용을 짧게 붙여라.'],
+  };
+  function aiBoxHtml() {
+    const key = ls.get('gemini_key');
+    return `<div class="ai-box" id="ai-box"><h3 class="sec">🤖 Gemini로 활용</h3>
+      ${key ? `<p class="muted small">이 문서 본문이 Google Gemini 로 보내집니다.</p>
+        <div class="acts">${Object.entries(AI_ACTS).map(([k, v]) => `<button data-ai="${k}">${v[0]}</button>`).join('')}</div>
+        <form id="f-ai"><input id="ai-q" placeholder="이 책에 대해 묻기" autocomplete="off"><button class="primary">묻기</button></form>
+        <div id="ai-out"></div>`
+      : '<p class="warn small">Gemini API 키가 없습니다. <a href="#/settings">설정</a>에서 입력하면 이 문서를 요약·정리·질문할 수 있습니다.</p>'}</div>`;
+  }
+  function bindAiBox(r, body) {
+    const box = document.getElementById('ai-box');
+    if (!box || !ls.get('gemini_key')) return;
+    const text = body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').slice(0, 60000);
+    const out = document.getElementById('ai-out');
+    let busy = false;
+    const run = async (label, task) => {
+      if (busy) return;
+      busy = true; box.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      out.innerHTML = '<p class="muted">Gemini 답변 기다리는 중…</p>';
+      try {
+        const prompt = `다음은 사용자의 지식위키에 있는 도서 분석 문서 「${r[C.title]}」의 본문이다. 이 본문에 있는 내용으로만 한국어로 답하라. 본문에 없는 내용은 "문서에 없습니다"라고 말하라.\n\n요청: ${task}\n\n본문:\n${text}`;
+        const { text: ans, cand } = await gemini(prompt);
+        out.innerHTML = `<div class="md answer">${md(ans)}</div>
+          ${cand.finishReason && cand.finishReason !== 'STOP' ? `<p class="warn small">답변이 중간에 끊겼을 수 있습니다 (${esc(cand.finishReason)})</p>` : ''}
+          <button id="btn-save-ai">이 답변을 새 지식으로 저장</button>`;
+        document.getElementById('btn-save-ai').onclick = () => {
+          sessionStorage.setItem('okfm_draft', JSON.stringify({
+            title: `${r[C.title]} — ${label}`, body: ans + '\n\n## 근거 문서\n\n1. ' + r[C.title],
+          }));
+          location.hash = '#/new';
+        };
+      } catch (e) { onErr(e, 'Gemini 실패'); out.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
+      busy = false; box.querySelectorAll('button').forEach(b => { b.disabled = false; });
+    };
+    box.querySelectorAll('[data-ai]').forEach(b => { b.onclick = () => run(AI_ACTS[b.dataset.ai][0].replace(/^\S+\s/, ''), AI_ACTS[b.dataset.ai][1]); });
+    document.getElementById('f-ai').onsubmit = e => {
+      e.preventDefault();
+      const q = document.getElementById('ai-q').value.trim();
+      if (q) run(q, `질문에 답하라: ${q}`);
+    };
+  }
+
   // ── AI 질문(Gemini) ───────────────────────────────
+  async function gemini(prompt) {
+    const model = ls.get('gemini_model') || CFG.geminiModel;
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ls.get('gemini_key') },  // 키는 주소에 넣지 않는다
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || ('Gemini 오류 ' + r.status));
+    const cand = (j.candidates || [])[0] || {};
+    const text = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
+    if (!text) throw new Error('빈 답변 (finishReason: ' + (cand.finishReason || '없음') + ')');  // 예외 없음 ≠ 성공
+    return { text, cand };
+  }
   function viewAsk() {
     const key = ls.get('gemini_key');
     $view.innerHTML = `<section>
@@ -315,17 +379,7 @@
       }
       out.innerHTML = '<p class="muted">Gemini 답변 기다리는 중…</p>';
       const prompt = `다음은 사용자의 개인 지식위키에서 찾은 근거 문서다. 근거에 있는 내용으로만 한국어로 답하고, 문장 끝에 근거 번호 [n] 을 붙여라. 근거에 없으면 "위키에 없습니다"라고 말하라.\n\n질문: ${q}\n\n${ctx.join('\n\n---\n\n')}`;
-      const model = ls.get('gemini_model') || CFG.geminiModel;
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ls.get('gemini_key') },  // 키는 주소에 넣지 않는다
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error((j.error && j.error.message) || ('Gemini 오류 ' + r.status));
-      const cand = (j.candidates || [])[0] || {};
-      const text = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
-      if (!text) throw new Error('빈 답변 (finishReason: ' + (cand.finishReason || '없음') + ')');  // 예외 없음 ≠ 성공
+      const { text, cand } = await gemini(prompt);
       const srcs = hits.map((h, n) => `<li><a href="#/doc/${h.i}">[${n + 1}] ${esc(S.index.docs[h.i][C.title])}</a></li>`).join('');
       out.innerHTML = `<div class="md answer">${md(text)}</div>
         ${cand.finishReason && cand.finishReason !== 'STOP' ? `<p class="warn small">답변이 중간에 끊겼을 수 있습니다 (${esc(cand.finishReason)})</p>` : ''}
@@ -430,7 +484,13 @@
 
   // ── 설정 ──────────────────────────────────────────
   function viewSettings() {
+    const THEMES = [['auto', '자동 (폰 설정 따름)', 'linear-gradient(135deg,#fbf9f4 50%,#262320 50%)'], ['light', '미색 종이', '#fbf9f4'],
+      ['dark', '어둡게', '#262320'], ['sepia', '세피아', '#f4ecd8']];
     $view.innerHTML = `<section><h2>설정</h2>
+      <h3 class="sec">화면색</h3>
+      <div class="seg" id="theme-seg">${THEMES.map(([k, n, c]) =>
+        `<button type="button" data-theme="${k}" class="${OKFTheme.get() === k ? 'on' : ''}"><span class="sw" style="background:${c}"></span>${n}</button>`).join('')}</div>
+      <h3 class="sec">AI</h3>
       <form id="f-set">
         <label>Gemini API 키 (이 폰 브라우저에만 저장)<input id="gk" type="password" autocomplete="off" value="${esc(ls.get('gemini_key'))}"></label>
         <label>Gemini 모델<input id="gm" value="${esc(ls.get('gemini_model') || CFG.geminiModel)}"></label>
@@ -445,6 +505,12 @@
       ls.set('gemini_model', document.getElementById('gm').value.trim());
       setStatus('설정 저장됨');
     };
+    document.querySelectorAll('#theme-seg [data-theme]').forEach(b => {
+      b.onclick = () => {
+        OKFTheme.set(b.dataset.theme);
+        document.querySelectorAll('#theme-seg [data-theme]').forEach(x => x.classList.toggle('on', x === b));
+      };
+    });
     document.getElementById('btn-refresh').onclick = async () => { await cacheClear(); location.reload(); };
     const lo = document.getElementById('btn-logout');
     if (lo) lo.onclick = () => {
