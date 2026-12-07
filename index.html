@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=20261207c">
+  <link rel="stylesheet" href="style.css?v=20261207d">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js"></script>
@@ -20,20 +20,17 @@
     <button id="btn-back" class="icon" aria-label="뒤로" hidden>←</button>
     <a href="#/" id="brand"><img src="logo.svg" alt="">OKF 지식위키</a>
     <span id="status" class="muted"></span>
+    <nav id="tabs" hidden>
+      <a href="#/" data-tab="home" aria-label="검색">🔍</a>
+      <a href="#/settings" data-tab="settings" aria-label="설정">⚙️</a>
+    </nav>
   </header>
 
   <main id="view" aria-live="polite"></main>
 
-  <nav id="tabs" hidden>
-    <a href="#/" data-tab="home">🔍<span>검색</span></a>
-    <a href="#/ask" data-tab="ask">💬<span>AI 질문</span></a>
-    <a href="#/new" data-tab="new">✏️<span>등록</span></a>
-    <a href="#/mine" data-tab="mine">📥<span>내 등록</span></a>
-    <a href="#/settings" data-tab="settings">⚙️<span>설정</span></a>
-  </nav>
 
   <script src="config.js?v=20261130"></script>
   <script src="search.js?v=20261130"></script>
-  <script src="app.js?v=20261207b"></script>
+  <script src="app.js?v=20261207c"></script>
 </body>
 </html>

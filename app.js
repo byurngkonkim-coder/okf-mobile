@@ -288,63 +288,14 @@
       <h1>${esc(r[C.title])}</h1>
       <div class="card-meta">${esc(catName(r))}${r[C.date] ? ' · ' + esc(r[C.date]) : ''} · ${Number(r[C.chars]).toLocaleString()}자</div>
       ${r[C.tags] ? `<div class="tags">${r[C.tags].split(' ').map(t => `<a href="#/search/${encodeURIComponent(t)}">#${esc(t)}</a>`).join(' ')}</div>` : ''}
+      <div class="doc-acts"><a href="#/ask/${i}">💬 AI 질문</a></div>
       <div id="body" class="md"><p class="muted">본문 받는 중…</p></div>
-      ${r[C.nb] ? aiBoxHtml() : ''}
       ${rel ? `<h3 class="sec">관련 문서</h3>${rel}` : ''}</article>`;
     window.scrollTo(0, 0);
     try {
       const body = await docBody(i);
       document.getElementById('body').innerHTML = body ? md(body) : '<p class="muted">본문이 비어 있습니다.</p>';
-      if (r[C.nb] && body) bindAiBox(r, body);
     } catch (e) { onErr(e, '본문을 받지 못했습니다'); }
-  }
-
-  // 도서분석(NotebookLM 소스분석) 문서를 Gemini 로 다시 정리·질문(12-07). 내부문서(내부분석_*)는 notebook 이 비어 대상이 아니다.
-  const AI_ACTS = {
-    sum: ['📝 핵심 요약', '이 문서의 핵심을 5~7개 항목으로 요약하라. 각 항목은 한두 문장.'],
-    map: ['🗺️ 한눈에 보기', '이 책(문서)을 한눈에 보이게 정리하라: ① 한 줄 주제 ② 장(또는 큰 덩어리)별 핵심 한 줄씩 ③ 핵심 개념 5개와 뜻 ④ 전체 흐름. 표나 목록을 써라.'],
-    act: ['✅ 실천 포인트', '이 문서에서 독자가 바로 실천할 수 있는 행동을 5개 뽑고, 각각 근거가 된 본문 내용을 짧게 붙여라.'],
-  };
-  function aiBoxHtml() {
-    const key = ls.get('gemini_key');
-    return `<div class="ai-box" id="ai-box"><h3 class="sec">🤖 Gemini로 활용</h3>
-      ${key ? `<p class="muted small">이 문서 본문이 Google Gemini 로 보내집니다.</p>
-        <div class="acts">${Object.entries(AI_ACTS).map(([k, v]) => `<button data-ai="${k}">${v[0]}</button>`).join('')}</div>
-        <form id="f-ai"><input id="ai-q" placeholder="이 책에 대해 묻기" autocomplete="off"><button class="primary">묻기</button></form>
-        <div id="ai-out"></div>`
-      : '<p class="warn small">Gemini API 키가 없습니다. <a href="#/settings">설정</a>에서 입력하면 이 문서를 요약·정리·질문할 수 있습니다.</p>'}</div>`;
-  }
-  function bindAiBox(r, body) {
-    const box = document.getElementById('ai-box');
-    if (!box || !ls.get('gemini_key')) return;
-    const text = body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').slice(0, 60000);
-    const out = document.getElementById('ai-out');
-    let busy = false;
-    const run = async (label, task) => {
-      if (busy) return;
-      busy = true; box.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      out.innerHTML = '<p class="muted">Gemini 답변 기다리는 중…</p>';
-      try {
-        const prompt = `다음은 사용자의 지식위키에 있는 도서 분석 문서 「${r[C.title]}」의 본문이다. 이 본문에 있는 내용으로만 한국어로 답하라. 본문에 없는 내용은 "문서에 없습니다"라고 말하라.\n\n요청: ${task}\n\n본문:\n${text}`;
-        const { text: ans, cand } = await gemini(prompt);
-        out.innerHTML = `<div class="md answer">${md(ans)}</div>
-          ${cand.finishReason && cand.finishReason !== 'STOP' ? `<p class="warn small">답변이 중간에 끊겼을 수 있습니다 (${esc(cand.finishReason)})</p>` : ''}
-          <button id="btn-save-ai">이 답변을 새 지식으로 저장</button>`;
-        document.getElementById('btn-save-ai').onclick = () => {
-          sessionStorage.setItem('okfm_draft', JSON.stringify({
-            title: `${r[C.title]} — ${label}`, body: ans + '\n\n## 근거 문서\n\n1. ' + r[C.title],
-          }));
-          location.hash = '#/new';
-        };
-      } catch (e) { onErr(e, 'Gemini 실패'); out.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
-      busy = false; box.querySelectorAll('button').forEach(b => { b.disabled = false; });
-    };
-    box.querySelectorAll('[data-ai]').forEach(b => { b.onclick = () => run(AI_ACTS[b.dataset.ai][0].replace(/^\S+\s/, ''), AI_ACTS[b.dataset.ai][1]); });
-    document.getElementById('f-ai').onsubmit = e => {
-      e.preventDefault();
-      const q = document.getElementById('ai-q').value.trim();
-      if (q) run(q, `질문에 답하라: ${q}`);
-    };
   }
 
   // ── AI 질문(Gemini) ───────────────────────────────
@@ -362,45 +313,77 @@
     if (!text) throw new Error('빈 답변 (finishReason: ' + (cand.finishReason || '없음') + ')');  // 예외 없음 ≠ 성공
     return { text, cand };
   }
-  function viewAsk() {
+  // 문서별 AI 질문(12-07): 포털 「AI 연계 분석」과 같은 3단 요청 + 이 문서 요약·본문 발췌(+관련 문서 요약)를 프롬프트로 미리 채운다.
+  //  고친 뒤 Gemini 로 보내거나, 복사해 다른 LLM 서비스(ChatGPT·Claude 등)에 붙여 넣는다.
+  const ASK_BODY_MAX = 6000;
+  async function buildDocPrompt(i) {
+    const r = S.index.docs[i];
+    const t = r[C.title];
+    const rel = (r[C.rel] || []).filter(j => S.index.docs[j] && !/^\[Q&A\]/.test(S.index.docs[j][C.title])).slice(0, 3);
+    const relTitles = rel.map(j => `'${S.index.docs[j][C.title]}'`).join(', ');
+    const head = rel.length
+      ? `'${t}' 문서를 기반으로, 연관 지식(${relTitles})과의 종합 AI 연계 분석을 핵심 위주로 수행해줘.\n\n` +
+        `1. [핵심 요약] '${t}' 지식의 주요 골자 및 실무 핵심 시사점\n` +
+        `2. [연계 비교] 연관 지식들과의 상호 연결고리, 공통점 및 차이점 분석\n` +
+        `3. [시너지 방안] 이 지식들을 실무 및 업무 체계에 융합 적용할 때의 구체적 실행 시너지 창출 방안`
+      : `'${t}' 문서의 핵심 내용을 바탕으로 종합 AI 연계 분석을 수행해줘.\n\n` +
+        `1. [핵심 요약] '${t}' 지식의 주요 골자 및 핵심 통찰 요약\n` +
+        `2. [연계 고리] 관련 지식망 및 맥락과의 유기적 연결성 분석\n` +
+        `3. [실무 적용] 현업 실행 관점에서의 핵심 시사점 및 실질적 활용 가이드`;
+    let body = (await docBody(i)).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
+    const cutNote = body.length > ASK_BODY_MAX ? `\n…(본문 ${body.length.toLocaleString()}자 중 앞 ${ASK_BODY_MAX.toLocaleString()}자)` : '';
+    body = body.slice(0, ASK_BODY_MAX);
+    const meta = r2 => `${catName(r2)}${r2[C.date] ? ' · ' + r2[C.date] : ''}`;
+    const blocks = [`[1] 문서: ${t} (${meta(r)})\n요약: ${r[C.sum] || r[C.snip] || '없음'}\n본문 발췌:\n${body}${cutNote}`]
+      .concat(rel.map((j, n) => { const d = S.index.docs[j]; return `[${n + 2}] 연관 문서: ${d[C.title]} (${meta(d)})\n요약: ${d[C.sum] || d[C.snip] || '없음'}`; }));
+    return `${head}\n\n아래는 OKF 지식위키의 근거 문서 ${blocks.length}건이다. 이 근거만으로 한국어로 답하고, 근거에 없는 내용은 없다고 밝혀라. 문장 끝에 인용한 문서 번호 [n] 을 적어라.\n\n` +
+      blocks.join('\n\n---\n\n');
+  }
+  async function viewAsk(arg) {
+    const i = Number(arg);
+    const r = arg !== '' && S.index.docs[i];
+    if (!r) { location.replace('#/'); return; }
     const key = ls.get('gemini_key');
     $view.innerHTML = `<section>
-      <h2>AI 질문</h2>
-      <p class="warn small">⚠ 외부 AI 전송: 질문과 검색 상위 문서(내부문서 포함) 발췌가 Google Gemini 로 보내집니다.</p>
-      ${key ? '' : '<p class="warn">설정에서 Gemini API 키를 먼저 입력하세요.</p>'}
-      <form id="f-ask"><textarea id="aq" rows="3" placeholder="예: 내국신용장과 구매확인서 차이"></textarea>
-      <button class="primary" ${key ? '' : 'disabled'}>질문하기</button></form>
+      <h2>💬 AI 질문</h2>
+      <p class="muted small">문서: <a href="#/doc/${i}">${esc(r[C.title])}</a></p>
+      <p class="warn small">⚠ 외부 AI 전송: 아래 프롬프트(이 문서 본문 발췌 포함 — 내부문서일 수 있음)가 Gemini 나 복사해 붙여 넣는 서비스로 나갑니다.</p>
+      <textarea id="ap" rows="12">프롬프트 만드는 중…</textarea>
+      <div class="ask-btns">
+        <button id="btn-gem" class="primary" ${key ? '' : 'disabled'}>Gemini에 보내기</button>
+        <button id="btn-copy">📋 프롬프트 복사</button>
+      </div>
+      ${key ? '' : '<p class="muted small">Gemini 로 바로 받으려면 <a href="#/settings">설정</a>에서 API 키를 넣으세요. 복사는 키 없이 됩니다.</p>'}
       <div id="answer"></div></section>`;
-    document.getElementById('f-ask').onsubmit = e => { e.preventDefault(); ask(document.getElementById('aq').value.trim()); };
-  }
-  async function ask(q) {
-    if (!q) return;
-    const out = document.getElementById('answer');
-    const hits = uniqTitle(OKFMobileSearch.search(S.lex, q).map(h => h.i)).slice(0, 6).map(i => ({ i }));
-    if (!hits.length) { out.innerHTML = '<p class="muted">관련 문서를 찾지 못했습니다. 다른 낱말로 물어보세요.</p>'; return; }
-    out.innerHTML = '<p class="muted">근거 문서 읽는 중…</p>';
-    try {
-      const ctx = [];
-      for (const [n, h] of hits.entries()) {
-        const r = S.index.docs[h.i];
-        const body = (await docBody(h.i)).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').slice(0, 2500);
-        ctx.push(`[${n + 1}] ${r[C.title]} (${catName(r)})\n${body}`);
-      }
-      out.innerHTML = '<p class="muted">Gemini 답변 기다리는 중…</p>';
-      const prompt = `다음은 사용자의 개인 지식위키에서 찾은 근거 문서다. 근거에 있는 내용으로만 한국어로 답하고, 문장 끝에 근거 번호 [n] 을 붙여라. 근거에 없으면 "위키에 없습니다"라고 말하라.\n\n질문: ${q}\n\n${ctx.join('\n\n---\n\n')}`;
-      const { text, cand } = await gemini(prompt);
-      const srcs = hits.map((h, n) => `<li><a href="#/doc/${h.i}">[${n + 1}] ${esc(S.index.docs[h.i][C.title])}</a></li>`).join('');
-      out.innerHTML = `<div class="md answer">${md(text)}</div>
-        ${cand.finishReason && cand.finishReason !== 'STOP' ? `<p class="warn small">답변이 중간에 끊겼을 수 있습니다 (${esc(cand.finishReason)})</p>` : ''}
-        <h3 class="sec">근거 문서</h3><ol class="srcs">${srcs}</ol>
-        <button id="btn-save-ans">이 답변을 새 지식으로 저장</button>`;
-      document.getElementById('btn-save-ans').onclick = () => {
-        sessionStorage.setItem('okfm_draft', JSON.stringify({
-          title: q, body: text + '\n\n## 근거 문서\n\n' + hits.map((h, n) => `${n + 1}. ${S.index.docs[h.i][C.title]}`).join('\n'),
-        }));
-        location.hash = '#/new';
-      };
-    } catch (e) { onErr(e, 'AI 답변 실패'); out.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
+    window.scrollTo(0, 0);
+    const ta = document.getElementById('ap');
+    try { ta.value = await buildDocPrompt(i); } catch (e) { onErr(e, '본문을 받지 못했습니다'); ta.value = ''; }
+    document.getElementById('btn-copy').onclick = async ev => {
+      const b = ev.currentTarget;
+      try { await navigator.clipboard.writeText(ta.value); }
+      catch (e) { ta.select(); document.execCommand('copy'); }  // 클립보드 API 가 막힌 브라우저
+      b.textContent = `✅ 복사됨 (${ta.value.length.toLocaleString()}자)`;
+      setTimeout(() => { b.textContent = '📋 프롬프트 복사'; }, 2500);
+    };
+    document.getElementById('btn-gem').onclick = async ev => {
+      const b = ev.currentTarget, out = document.getElementById('answer'), prompt = ta.value.trim();
+      if (!prompt) return;
+      b.disabled = true; out.innerHTML = '<p class="muted">Gemini 답변 기다리는 중…</p>';
+      try {
+        const { text, cand } = await gemini(prompt);
+        out.innerHTML = `<div class="md answer">${md(text)}</div>
+          ${cand.finishReason && cand.finishReason !== 'STOP' ? `<p class="warn small">답변이 중간에 끊겼을 수 있습니다 (${esc(cand.finishReason)})</p>` : ''}
+          <button id="btn-save-ans">이 답변을 새 지식으로 저장</button>`;
+        out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('btn-save-ans').onclick = () => {
+          sessionStorage.setItem('okfm_draft', JSON.stringify({
+            title: `${r[C.title]} — AI 연계 분석`, body: text + '\n\n## 근거 문서\n\n1. ' + r[C.title],
+          }));
+          location.hash = '#/new';
+        };
+      } catch (e) { onErr(e, 'AI 답변 실패'); out.innerHTML = `<p class="warn">${esc(e.message)}</p>`; }
+      b.disabled = false;
+    };
   }
 
   // ── 등록 · 내 등록 ─────────────────────────────────
@@ -499,6 +482,8 @@
       <h3 class="sec">화면색</h3>
       <div class="seg" id="theme-seg">${THEMES.map(([k, n, c]) =>
         `<button type="button" data-theme="${k}" class="${OKFTheme.get() === k ? 'on' : ''}"><span class="sw" style="background:${c}"></span>${n}</button>`).join('')}</div>
+      <h3 class="sec">내 지식</h3>
+      <button type="button" data-go="#/new">✏️ 새 지식 등록</button><button type="button" data-go="#/mine">📥 내 등록 보기</button>
       <h3 class="sec">AI</h3>
       <form id="f-set">
         <label>Gemini API 키 (이 폰 브라우저에만 저장)<input id="gk" type="password" autocomplete="off" value="${esc(ls.get('gemini_key'))}"></label>
@@ -520,6 +505,7 @@
         document.querySelectorAll('#theme-seg [data-theme]').forEach(x => x.classList.toggle('on', x === b));
       };
     });
+    document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { location.hash = b.dataset.go; }; });
     document.getElementById('btn-refresh').onclick = async () => { await cacheClear(); location.reload(); };
     const lo = document.getElementById('btn-logout');
     if (lo) lo.onclick = () => {
@@ -541,7 +527,9 @@
     document.getElementById('btn-back').hidden = !h;
     if (!signedIn()) { document.getElementById('tabs').hidden = true; viewLogin(); return; }
     document.getElementById('tabs').hidden = false;
-    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === ({ '': 'home', search: 'home', doc: 'home', nb: 'home' }[page] || page)));
+    const tab = ({ '': 'home', search: 'home', nb: 'home', settings: 'settings', new: 'settings', mine: 'settings' }[page] || '');
+    document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+    $top.classList.remove('hide');
     try {
       if (!S.index && !(await loadIndex())) { viewNoData(); return; }
       if (page === 'doc') return viewDoc(Number(arg));
@@ -553,13 +541,22 @@
       }
       S.nb = '';
       if (page === 'search') return viewHome(arg);
-      if (page === 'ask') return viewAsk();
+      if (page === 'ask') return viewAsk(arg);
       if (page === 'new') return viewNew();
       if (page === 'mine') return arg ? viewMineDoc(Number(arg)) : viewMine();
       if (page === 'settings') return viewSettings();
       viewHome('');
     } catch (e) { onErr(e, '불러오기 실패'); if (!(e instanceof AuthError)) $view.innerHTML = `<p class="warn center">${esc(e.message)}</p>`; }
   }
+  // 아래로 읽으면 머리줄을 숨겨 본문을 가리지 않고, 조금이라도 위로 올리면 다시 보인다
+  const $top = document.getElementById('top');
+  let lastY = 0;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (y > lastY + 6 && y > 80) $top.classList.add('hide');
+    else if (y < lastY - 6 || y < 80) $top.classList.remove('hide');
+    lastY = y;
+  }, { passive: true });
   document.getElementById('btn-back').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/');
   window.addEventListener('hashchange', route);
   restoreToken();

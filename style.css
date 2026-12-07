@@ -22,7 +22,6 @@
   --shadow: 0 1px 2px rgba(60, 45, 20, .05), 0 4px 12px rgba(60, 45, 20, .06);
   --shadow-hi: 0 10px 25px -5px rgba(60, 45, 20, .08), 0 8px 10px -6px rgba(60, 45, 20, .06);
   --head-bg: rgba(251, 249, 244, .9);
-  --tabs-h: 62px;
 }
 /* 어둡게 · 세피아 — theme.js 가 <html data-theme> 로 고른다(설정 「화면색」, 기본은 폰 설정 따름) */
 :root[data-theme="dark"] {
@@ -47,7 +46,7 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 body { margin: 0; background: var(--bg); color: var(--fg);
   font: 16px/1.65 'Pretendard', -apple-system, BlinkMacSystemFont, 'Noto Sans KR', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; word-break: keep-all;
-  padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
+  padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 ::selection { background: var(--accent); color: var(--on-accent); }
 a { color: var(--accent); text-decoration: none; }
 code { font-size: .88em; background: var(--chip); padding: 1px 5px; border-radius: 5px;
@@ -58,9 +57,9 @@ header { position: sticky; top: 0; z-index: 5; display: flex; align-items: cente
   padding: 0 12px; padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top));
   background: var(--head-bg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line); }
-header #brand { display: flex; align-items: center; gap: 9px; color: var(--fg); font-weight: 800; font-size: 17px; letter-spacing: -.01em; }
+header #brand { display: flex; align-items: center; gap: 9px; color: var(--fg); font-weight: 800; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; flex-shrink: 0; }
 header #brand img { width: 28px; height: 28px; border-radius: 8px; }
-header #status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
+header #status { margin-left: auto; flex: 1; min-width: 0; text-align: right; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button.icon { background: none; border: 0; box-shadow: none; color: var(--muted); font-size: 22px; padding: 0 6px; margin: 0; min-height: 40px; }
 
 main { padding: 14px 14px 20px; max-width: 760px; margin: 0 auto; }
@@ -134,23 +133,22 @@ article.doc .card { box-shadow: none; background: var(--side); }
 .srcs { padding-left: 0; list-style-position: inside; font-size: 14.5px; }
 .srcs li { margin: 3px 0; }
 
-/* 아래 탭 — 반투명 미색, 선택 탭은 남청 + 위 막대 */
-nav#tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex;
-  background: var(--head-bg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); height: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
-nav#tabs a { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  font-size: 19px; color: var(--muted); filter: grayscale(1); }
-nav#tabs a span { font-size: 12px; font-weight: 600; }
-nav#tabs a.on { color: var(--accent); filter: none; opacity: 1; }
-nav#tabs a.on span { font-weight: 800; }
-nav#tabs a.on::before { content: ''; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
+/* 상단 아이콘(12-07 — 아래 탭을 없애 본문을 가리지 않는다): 🔍 검색 · ⚙️ 설정. 아래로 읽으면 머리줄이 숨고 위로 올리면 다시 나온다 */
+nav#tabs { display: flex; gap: 2px; margin-left: 4px; }
+nav#tabs[hidden] { display: none; }
+nav#tabs a { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px;
+  font-size: 20px; filter: grayscale(1); opacity: .7; }
+nav#tabs a.on { filter: none; opacity: 1; background: var(--accent-soft); }
+header { transition: transform .2s ease; }
+header.hide { transform: translateY(-100%); }
 
-/* 문서 화면 「Gemini로 활용」 상자(12-07) */
-.ai-box { margin: 14px 0 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--side); }
-.ai-box h3.sec { margin-top: 0; }
-.ai-box .acts { display: flex; flex-wrap: wrap; }
-.ai-box form { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
-.ai-box form button { margin: 0; }
+/* 문서 화면 「💬 AI 질문」 · AI 질문 화면 */
+.doc-acts { margin: 8px 0 2px; }
+.doc-acts a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 12px;
+  border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 700; font-size: 15px; }
+#ap { font-size: 14.5px; line-height: 1.6; min-height: 40vh; }
+.ask-btns { display: flex; flex-wrap: wrap; }
+
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 4px; }
 .seg button { margin: 0; text-align: left; }
 .seg button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
