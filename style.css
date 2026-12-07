@@ -124,11 +124,14 @@ article.doc .card { box-shadow: none; background: var(--side); }
 .md pre { overflow-x: auto; background: var(--side); border: 1px solid var(--line); padding: 10px; border-radius: 10px; font-size: 13px; }
 .md pre code { background: none; padding: 0; }
 .md img { max-width: 100%; border-radius: 8px; }
-.md blockquote { margin: 10px 0; padding: 6px 14px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; }
+.md ul, .md ol { padding-left: 0; margin: .4em 0 .9em; list-style-position: inside; }  /* 폰: 목록도 들여쓰지 않는다(12-07) */
+.md li ul, .md li ol { margin: .2em 0; }
+.md li > p:first-child { display: inline; }
+.md blockquote { margin: 10px 0; padding: 6px 10px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; }
 .md hr { border: 0; border-top: 1px solid var(--line); }
 .answer { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 6px 16px; box-shadow: var(--shadow); }
 .answer.md { margin-top: 12px; }
-.srcs { padding-left: 22px; font-size: 14.5px; }
+.srcs { padding-left: 0; list-style-position: inside; font-size: 14.5px; }
 .srcs li { margin: 3px 0; }
 
 /* 아래 탭 — 반투명 미색, 선택 탭은 남청 + 위 막대 */

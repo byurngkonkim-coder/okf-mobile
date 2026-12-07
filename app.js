@@ -22,7 +22,16 @@
   const ls = { get: k => localStorage.getItem('okfm_' + k) || '', set: (k, v) => localStorage.setItem('okfm_' + k, v) };
   function md(text) {
     const body = String(text || '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');  // wiki_md 머리글(frontmatter) 제거
-    return DOMPurify.sanitize(marked.parse(body));
+    return DOMPurify.sanitize(marked.parse(unindent(body)));
+  }
+  // 폰은 폭이 좁아 들여쓰기를 없앤다(12-07 사용자 요청): 줄 앞 공백·탭·전각 공백을 지운다(``` 코드 블록 안은 그대로).
+  //  공백 4칸으로 들여쓴 문단이 코드 상자(가로 스크롤)로 바뀌던 것도 이걸로 막는다. 하위 목록은 한 단계로 펴진다.
+  function unindent(text) {
+    let fence = false;
+    return text.split('\n').map(l => {
+      if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return l.replace(/^[ \t\u3000\u00a0]+/, ''); }
+      return fence ? l : l.replace(/^[ \t\u3000\u00a0]+/, '');
+    }).join('\n');
   }
   async function gunzipJson(buf) {
     const u8 = new Uint8Array(buf);
