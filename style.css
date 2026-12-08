@@ -64,7 +64,22 @@ button.icon { background: none; border: 0; box-shadow: none; color: var(--muted)
 
 main { padding: 14px 14px 20px; max-width: 760px; margin: 0 auto; }
 h2 { margin: 8px 0 12px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
-h3.sec { font-size: 13px; color: var(--muted); margin: 20px 2px 8px; font-weight: 700; letter-spacing: .02em; }
+/* 12-08 구획 제목을 13px 흐린 글씨 → 16px 먹색 굵게: 화면이 어떤 덩어리로 나뉘는지 먼저 보이게(포털과 같은 위계) */
+h3.sec { font-size: 16px; color: var(--fg); margin: 22px 2px 8px; font-weight: 800; letter-spacing: -.01em; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* 12-08 첫 화면 — 머리말 + 분야 칸(2열). 칸 하나 = 분야 이름 + 문서 수 */
+.home-head { margin: 4px 2px 12px; }
+.home-head h2 { margin: 6px 0 2px; font-size: 24px; }
+.home-head p { margin: 0; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tiles .tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px;
+  margin: 0; min-height: 68px; padding: 10px 12px; text-align: left; border-radius: 14px; box-shadow: var(--shadow); }
+.tile-name { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--fg); word-break: keep-all; }
+.tile-n { font-size: 13px; font-weight: 600; color: var(--muted); }
+/* 첫 화면 최근 문서는 요약 2줄로 짧게 — 한 화면에 더 많은 제목이 보이게 */
+.compact .card { padding: 11px 13px; margin: 7px 0; }
+.compact .card-sum { -webkit-line-clamp: 2; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .warn { color: var(--warn); }
@@ -107,7 +122,7 @@ label input, label select, label textarea { margin-top: 5px; color: var(--fg); f
 /* 문서 본문 — 종이 한 장 */
 article.doc { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 16px 8px; box-shadow: var(--shadow); }
 article.doc .card { box-shadow: none; background: var(--side); }
-.doc h1 { font-size: 21px; line-height: 1.38; margin: 2px 0 4px; font-weight: 800; letter-spacing: -.01em; }
+.doc h1 { font-size: 24px; line-height: 1.36;  /* 12-08 21→24px: 본문 h2(18px)·본문(17px)과 확실히 구분 */ margin: 2px 0 4px; font-weight: 800; letter-spacing: -.01em; }
 .tags { margin: 8px 0 4px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; }
 .tags a { background: var(--accent-soft); padding: 2px 9px; border-radius: 999px; font-weight: 600; }
 .md { overflow-wrap: anywhere; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; font-size: 17px; line-height: 1.8; }
@@ -136,9 +151,10 @@ article.doc .card { box-shadow: none; background: var(--side); }
 /* 상단 아이콘(12-07 — 아래 탭을 없애 본문을 가리지 않는다): 🔍 검색 · ⚙️ 설정. 아래로 읽으면 머리줄이 숨고 위로 올리면 다시 나온다 */
 nav#tabs { display: flex; gap: 2px; margin-left: 4px; }
 nav#tabs[hidden] { display: none; }
-nav#tabs a { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px;
-  font-size: 20px; filter: grayscale(1); opacity: .7; }
-nav#tabs a.on { filter: none; opacity: 1; background: var(--accent-soft); }
+/* 12-08 이모지 🔍⚙️ → 선 아이콘(색이 폰 화면색을 따른다) */
+nav#tabs a { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; color: var(--muted); }
+nav#tabs a svg { width: 22px; height: 22px; }
+nav#tabs a.on { color: var(--accent); background: var(--accent-soft); }
 header { transition: transform .2s ease; }
 header.hide { transform: translateY(-100%); }
 

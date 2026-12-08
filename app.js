@@ -311,7 +311,7 @@
   function useIndex(data) {
     S.index = data;
     S.lex = OKFMobileSearch.buildIndex(data.docs);
-    setStatus(`${data.count.toLocaleString()}건 · ${data.built}`);
+    setStatus('');  // 12-08 머리줄 글자가 잘려 보였다 — 건수·갱신 시각은 첫 화면 머리말로 옮겼다
     return data;
   }
   async function shardBodies(n) {
@@ -332,10 +332,17 @@
 
   // ── 화면 ──────────────────────────────────────────
   const catName = r => S.index.cats[r[C.cat]] || '';
+  // 12-08 제목이 파일명 그대로(「20261205_232501_권력의법칙_로버트그린_20261205.md」)인 문서가 많다 — 화면에서만
+  //  앞의 날짜_시각 코드와 끝의 _날짜·.md 를 떼어 읽기 좋게 보인다(색인 값은 그대로, 검색에도 영향 없음)
+  function niceTitle(t) {
+    t = String(t || '');
+    const s = t.replace(/^\d{8}_\d{6}_/, '').replace(/(_\d{8})?\.md$/i, '').trim();
+    return s || t;
+  }
   function docCard(i, extra) {
     const r = S.index.docs[i];
     return `<a class="card" href="#/doc/${i}">
-      <div class="card-title">${esc(r[C.title])}</div>
+      <div class="card-title">${esc(niceTitle(r[C.title]))}</div>
       <div class="card-meta">${esc(catName(r))}${r[C.date] ? ' · ' + esc(r[C.date]) : ''}${r[C.type] && r[C.type] !== '일반' ? ' · ' + esc(r[C.type]) : ''}${extra || ''}</div>
       <div class="card-sum">${esc((r[C.sum] || r[C.snip] || '').replace(/[*_`#>]+/g, ''))}</div></a>`;
   }
@@ -366,14 +373,18 @@
   function viewHome(q) {
     q = q || '';
     // 분야 칩 앞에 포털 탭과 같은 묶음 두 개(12-01): 🧩 주제허브 · 📓 NotebookLM 노트북(소스분석)
-    const label = c => ({ '': '전체', [HUB]: '🧩 주제허브', [NB]: '📓 NotebookLM 노트북' }[c] || c);
+    const label = c => ({ '': '전체', [HUB]: '주제허브', [NB]: 'NotebookLM 노트북' }[c] || c);
     const chips = ['', HUB, NB].concat(S.index.cats.filter(Boolean)).map(c =>
       `<button class="chip${S.cat === c ? ' on' : ''}" data-cat="${esc(c)}">${esc(label(c))}</button>`).join('');
-    $view.innerHTML = `<form id="f-search" class="searchbar">
-        <input id="q" type="search" placeholder="검색어 (제목·태그·요약)" value="${esc(q)}" autocomplete="off" enterkeyhint="search">
+    // 12-08 첫 화면은 위키형으로(포털 홈과 같은 원칙): 머리말 한 줄 통계 → 검색 → 분야 칸 → 최근 문서.
+    //  분야 칸이 칩과 같은 일을 하므로 첫 화면에서는 칩 줄을 숨기고, 분야를 고르거나 검색하면 칩 줄이 나온다
+    const home = !q && !S.cat && !S.nb;
+    $view.innerHTML = `${home ? homeHead() : ''}<form id="f-search" class="searchbar">
+        <input id="q" type="search" placeholder="단어나 제목으로 검색" value="${esc(q)}" autocomplete="off" enterkeyhint="search" aria-label="검색어">
         <button class="primary">검색</button></form>
-      <div class="chips">${chips}</div>
+      ${home ? homeTiles() : `<div class="chips">${chips}</div>`}
       <div id="results"></div>`;
+    $view.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => { location.hash = '#/cat/' + encodeURIComponent(b.dataset.tile); window.scrollTo(0, 0); });
     document.getElementById('f-search').onsubmit = e => {
       e.preventDefault();
       const v = document.getElementById('q').value.trim();
@@ -382,11 +393,30 @@
     };
     $view.querySelectorAll('.chip').forEach(b => b.onclick = () => {
       S.cat = b.dataset.cat; S.nb = '';
-      if (location.hash.startsWith('#/nb/')) location.hash = q ? '#/search/' + encodeURIComponent(q) : '#/'; else viewHome(q);
+      if (location.hash.startsWith('#/nb/')) location.hash = q ? '#/search/' + encodeURIComponent(q) : '#/';
+      else if (!q) location.hash = S.cat ? '#/cat/' + encodeURIComponent(S.cat) : '#/';  // 12-08 분야 보기도 주소로(뒤로 버튼)
+      else viewHome(q);
     });
     const on = $view.querySelector('.chip.on');
     if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
     renderResults(q);
+  }
+  function homeHead() {
+    const I = S.index;
+    return `<div class="home-head"><h2>무엇을 찾으세요?</h2>
+      <p class="muted small num">정본 ${Number(I.count || I.docs.length).toLocaleString()}건${I.built ? ' · ' + esc(I.built) + ' 갱신' : ''}</p></div>`;
+  }
+  // 분야 칸 — 칸마다 문서 수(같은 제목 사본 포함, 색인 그대로). 주제허브·노트북은 맨 앞
+  function homeTiles() {
+    const D = S.index.docs, n = new Array(S.index.cats.length).fill(0);
+    let hub = 0, nb = 0;
+    D.forEach(r => { n[r[C.cat]]++; if (isHub(r)) hub++; if (r[C.nb]) nb++; });
+    const tile = (key, name, cnt) => `<button type="button" class="tile" data-tile="${esc(key)}">
+      <span class="tile-name">${esc(name)}</span><span class="tile-n num">${cnt.toLocaleString()}</span></button>`;
+    const cats = S.index.cats.map((c, k) => [c, n[k]]).filter(([c, k]) => c && k).sort((a, b) => b[1] - a[1]);
+    return `<h3 class="sec">분야별로 찾기</h3><div class="tiles">
+      ${tile(HUB, '주제허브', hub)}${tile(NB, 'NotebookLM 노트북', nb)}
+      ${cats.map(([c, k]) => tile(c, c, k)).join('')}</div>`;
   }
   const HUB = '@hub', NB = '@nb';
   const isHub = r => r[C.id].includes('_허브_재구성');
@@ -408,7 +438,7 @@
     });
     const list = [...m.values()].sort((a, b) => b.d.localeCompare(a.d) || a.n.localeCompare(b.n));
     box.innerHTML = `<h3 class="sec">NotebookLM 노트북 ${list.length.toLocaleString()}개</h3>` + (list.length
-      ? list.map(e => `<a class="card" href="#/nb/${encodeURIComponent(e.n)}"><div class="card-title">📓 ${esc(e.n)}</div>
+      ? list.map(e => `<a class="card" href="#/nb/${encodeURIComponent(e.n)}"><div class="card-title">${esc(e.n)}</div>
           <div class="card-meta">소스 ${e.c.toLocaleString()}건${e.d ? ' · 최근 ' + esc(e.d) : ''}</div></a>`).join('')
       : '<p class="muted center">노트북 정보가 아직 없습니다.<br>PC 가 새 색인을 올리면 보입니다.</p>');
   }
@@ -416,7 +446,7 @@
     const box = document.getElementById('results');
     const filt = catFilter();
     if (!q && S.cat === NB && !S.nb) return renderNotebooks(box);
-    const nbHead = S.nb ? `<p class="small"><a href="#/" data-nbback>← 노트북 목록</a></p><h2>📓 ${esc(S.nb)}</h2>` : '';
+    const nbHead = S.nb ? `<p class="small"><a href="#/" data-nbback>← 노트북 목록</a></p><h2>${esc(S.nb)}</h2>` : '';
     if (!q && (S.cat === HUB || S.nb)) {
       // 주제허브·한 노트북은 전부(날짜 순) — 최근 30건으로 자르지 않는다
       const idx = uniqTitle(S.index.docs.map((r, i) => i).filter(filt)
@@ -431,7 +461,7 @@
       const today = new Date().toISOString().slice(0, 10);
       const idx = S.index.docs.map((r, i) => i).filter(i => (!filt || filt(i)) && (S.index.docs[i][C.date] || '') <= today)
         .sort((a, b) => (S.index.docs[b][C.date] || '').localeCompare(S.index.docs[a][C.date] || '')).slice(0, 30);
-      box.innerHTML = `<h3 class="sec">최근 문서</h3>` + idx.map(i => docCard(i)).join('');
+      box.innerHTML = `<h3 class="sec">${S.cat ? esc(S.cat) + ' — ' : ''}최근 문서</h3><div class="${S.cat ? '' : 'compact'}">` + idx.map(i => docCard(i)).join('') + '</div>';
       return;
     }
     const hits = uniqTitle(OKFMobileSearch.search(S.lex, q, filt).map(h => h.i));
@@ -451,10 +481,10 @@
     const dg = storedDiagrams(r[C.id]);
     const dgBtns = dg ? DG_KINDS.filter(([k]) => dg[k]).map(([k, l]) => `<button type="button" class="dg-btn" data-dg="${k}">${l}</button>`).join('') : '';
     $view.innerHTML = `<article class="doc">
-      <h1>${esc(r[C.title])}</h1>
+      <h1>${esc(niceTitle(r[C.title]))}</h1>
       <div class="card-meta">${esc(catName(r))}${r[C.date] ? ' · ' + esc(r[C.date]) : ''} · ${Number(r[C.chars]).toLocaleString()}자</div>
       ${r[C.tags] ? `<div class="tags">${r[C.tags].split(' ').map(t => `<a href="#/search/${encodeURIComponent(t)}">#${esc(t)}</a>`).join(' ')}</div>` : ''}
-      <div class="doc-acts"><a href="#/ask/${i}">💬 AI 질문</a>${dgBtns}</div>
+      <div class="doc-acts"><a href="#/ask/${i}">AI에게 묻기</a>${dgBtns}</div>
       <div id="dg-panel" class="dg-panel" hidden></div>
       <div id="body" class="md"><p class="muted">본문 받는 중…</p></div>
       ${rel ? `<h3 class="sec">관련 문서</h3>${rel}` : ''}</article>`;
@@ -699,7 +729,7 @@
     document.getElementById('btn-back').hidden = !h;
     if (!signedIn()) { document.getElementById('tabs').hidden = true; viewLogin(); return; }
     document.getElementById('tabs').hidden = false;
-    const tab = ({ '': 'home', search: 'home', nb: 'home', settings: 'settings', new: 'settings', mine: 'settings' }[page] || '');
+    const tab = ({ '': 'home', search: 'home', nb: 'home', cat: 'home', settings: 'settings', new: 'settings', mine: 'settings' }[page] || '');
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
     $top.classList.remove('hide');
     try {
@@ -712,6 +742,9 @@
         return viewHome(nq || '');
       }
       S.nb = '';
+      // 12-08 첫 화면 분야 칸 → #/cat/<분야> (안드로이드 뒤로 버튼으로 첫 화면에 돌아온다). 빈 주소 #/ 는 분야를 풀고 첫 화면
+      if (page === 'cat') { S.cat = arg; return viewHome(''); }
+      if (page === '') S.cat = '';
       if (page === 'search') return viewHome(arg);
       if (page === 'ask') return viewAsk(arg);
       if (page === 'new') return viewNew();
