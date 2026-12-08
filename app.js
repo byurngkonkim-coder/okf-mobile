@@ -33,6 +33,170 @@
       return fence ? l : l.replace(/^[ \t\u3000\u00a0]+/, '');
     }).join('\n');
   }
+  // ── 도식(12-08) ─────────────────────────────────────
+  // 본문 ```mermaid 블록 · PC 포털 저장본(색인 diagrams: f 도식화, m 마인드맵, a archify SVG)을 폰에서 그린다.
+  //  mindmap 은 Mermaid 대신 세로 접기 목록(폰 폭 390px 에 방사형·가로 트리는 안 읽힌다). 그 밖은 Mermaid 를 필요할 때만 받는다(약 3MB).
+  const MERMAID_SRC = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+  let mermaidP = null, mermaidSeq = 0;
+  function loadMermaid() {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (!mermaidP) mermaidP = new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = MERMAID_SRC; s.async = true;
+      s.onload = () => (window.mermaid ? ok(window.mermaid) : no(new Error('도식 라이브러리 없음')));
+      s.onerror = () => { mermaidP = null; s.remove(); no(new Error('도식 라이브러리를 받지 못했습니다(인터넷 연결 확인)')); };
+      document.head.appendChild(s);
+    });
+    return mermaidP;
+  }
+  const darkTheme = () => document.documentElement.getAttribute('data-theme') === 'dark';
+  // 포털 app.js 와 같은 보정: 방향 없는 subgraph 안이 가로로 늘어지지 않게 바깥 방향을 물려준다
+  function inheritSubgraphDirection(code) {
+    const m = code.match(/^\s*(?:flowchart|graph)\b(?:[ \t]+(TD|TB|BT|LR|RL)\b)?/);
+    if (!m) return code;
+    const dir = !m[1] || m[1] === 'TD' ? 'TB' : m[1];
+    return code.replace(/^([ \t]*)subgraph\b[^\n]*\n(?![ \t]*direction\b)/gm, (s, ind) => `${s}${ind}    direction ${dir}\n`);
+  }
+  // mindmap 줄(들여쓰기 = 깊이) → 나무. 모양 괄호 id((글)) · [글] · (글) · {{글}} 는 글만 남긴다.
+  function mindmapTree(code) {
+    const rows = code.split('\n').slice(1)
+      .filter(l => l.trim() && !/^\s*(::|%%)/.test(l))
+      .map(l => {
+        let t = l.trim();
+        const m = t.match(/^[^\s([{)]*?(\(\(|\)\)|\(-|\{\{|\[|\(|\))\s*(.*?)\s*(\)\)|\(\(|-\)|\}\}|\]|\)|\()$/);
+        if (m) t = m[2];
+        return { d: l.length - l.trimStart().length, t };
+      });
+    if (!rows.length) return null;
+    const root = { t: rows[0].t, kids: [] }, stack = [{ d: rows[0].d, n: root }];
+    for (const r of rows.slice(1)) {
+      while (stack.length > 1 && stack[stack.length - 1].d >= r.d) stack.pop();
+      const n = { t: r.t, kids: [] };
+      stack[stack.length - 1].n.kids.push(n);
+      stack.push({ d: r.d, n });
+    }
+    return root;
+  }
+  function mindmapNode(n, depth) {
+    const lv = 'mm-d' + Math.min(depth, 3);
+    if (!n.kids.length) return `<li><span class="mm-box ${lv}">${esc(n.t)}</span></li>`;
+    return `<li><details${depth === 0 ? ' open' : ''}><summary class="mm-box ${lv}">${esc(n.t)}<small>${n.kids.length}</small></summary>
+      <ul>${n.kids.map(k => mindmapNode(k, depth + 1)).join('')}</ul></details></li>`;
+  }
+  function mindmapFigure(code) {
+    const root = mindmapTree(code);
+    const fig = document.createElement('figure');
+    fig.className = 'dg mm';
+    if (!root) { fig.innerHTML = `<pre><code>${esc(code)}</code></pre>`; return fig; }
+    fig.innerHTML = `<div class="dg-bar"><span>마인드맵</span><button type="button" data-mm="1">모두 펼치기</button><button type="button" data-mm="0">모두 접기</button></div>
+      <ul class="mm-tree">${mindmapNode(root, 0)}</ul>`;
+    fig.querySelector('.dg-bar').addEventListener('click', ev => {
+      const v = ev.target.getAttribute('data-mm');
+      if (v == null) return;
+      fig.querySelectorAll('details').forEach((d, k) => { d.open = v === '1' || k === 0; });
+    });
+    return fig;
+  }
+  // 「크게 보기」 — 화면 전체에서 확대·축소·스크롤. 폰 「뒤로」는 이 창만 닫는다(history 한 칸).
+  function openZoom(node, w, h) {
+    const ov = document.createElement('div');
+    ov.className = 'dg-zoom';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-label', '도식 크게 보기');
+    ov.innerHTML = `<div class="dg-bar"><button type="button" data-z="fit">맞춤</button><button type="button" data-z="out" aria-label="축소">－</button>
+      <span class="dg-pct"></span><button type="button" data-z="in" aria-label="확대">＋</button><button type="button" data-z="close">닫기</button></div>
+      <div class="dg-stage"></div>`;
+    const stage = ov.querySelector('.dg-stage');
+    node.style.maxWidth = 'none';
+    stage.appendChild(node);
+    document.body.appendChild(ov);
+    const fit = () => Math.min((stage.clientWidth - 16) / w, (stage.clientHeight - 16) / h);
+    let scale = 1;
+    const setScale = s => {
+      scale = Math.max(0.2, Math.min(4, s));
+      node.style.width = Math.round(w * scale) + 'px';
+      node.style.height = Math.round(h * scale) + 'px';
+      ov.querySelector('.dg-pct').textContent = Math.round(scale * 100) + '%';
+    };
+    // 처음 배율: 화면에 맞추되 글자가 읽히는 60% 밑으로는 줄이지 않는다(넘치면 스크롤)
+    setScale(Math.min(1.5, Math.max(fit(), 0.6)));
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const remove = () => { ov.remove(); document.body.style.overflow = prev; window.removeEventListener('popstate', remove); };
+    history.pushState({ dgZoom: 1 }, '');
+    window.addEventListener('popstate', remove);
+    ov.addEventListener('click', ev => {
+      const z = ev.target.getAttribute('data-z');
+      if (z === 'close') history.back();
+      else if (z === 'fit') setScale(fit());
+      else if (z === 'in') setScale(scale * 1.25);
+      else if (z === 'out') setScale(scale / 1.25);
+    });
+  }
+  function zoomBar(label) {
+    return `<div class="dg-bar"><span>${esc(label)}</span><button type="button" data-act="zoom">크게 보기</button></div>`;
+  }
+  async function mermaidFigure(code, fig) {
+    fig.className = 'dg';
+    fig.innerHTML = zoomBar('도식') + '<div class="dg-svg"><p class="muted small">도식 그리는 중…</p></div>';
+    const out = fig.querySelector('.dg-svg');
+    try {
+      const mm = await loadMermaid();
+      const dark = darkTheme();
+      mm.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: dark ? 'dark' : 'default' });
+      const { svg } = await mm.render(`okfm-mmd-${++mermaidSeq}`, inheritSubgraphDirection(code));
+      out.innerHTML = svg;
+      fig.classList.toggle('dg-dark', dark);
+      const el = out.querySelector('svg');
+      const vb = el && el.viewBox && el.viewBox.baseVal;
+      const open = () => { if (vb && vb.width) openZoom(el.cloneNode(true), vb.width, vb.height); };
+      fig.querySelector('[data-act="zoom"]').onclick = open;
+      out.onclick = open;
+    } catch (e) {
+      out.innerHTML = `<p class="warn small">도식을 그리지 못해 코드로 보입니다: ${esc(String(e.message || e).split('\n')[0])}</p><pre><code>${esc(code)}</code></pre>`;
+      fig.querySelector('[data-act="zoom"]').remove();
+    }
+  }
+  function svgFigure(svgText) {
+    const fig = document.createElement('figure');
+    fig.className = 'dg dg-img';
+    const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));  // <img> 안 SVG 는 스크립트가 돌지 않는다
+    const vb = (svgText.match(/viewBox="\s*[\d.-]+[ ,]+[\d.-]+[ ,]+([\d.]+)[ ,]+([\d.]+)/) || []).slice(1).map(Number);
+    fig.innerHTML = zoomBar('아키파이') + `<div class="dg-svg"><img alt="아키파이 도식" src="${url}"></div>`;
+    const open = () => {
+      const img = new Image(); img.src = url; img.alt = '아키파이 도식';
+      const w = vb[0] || fig.querySelector('img').naturalWidth || 800, h = vb[1] || fig.querySelector('img').naturalHeight || 600;
+      openZoom(img, w, h);
+    };
+    fig.querySelector('[data-act="zoom"]').onclick = open;
+    fig.querySelector('.dg-svg').onclick = open;
+    return fig;
+  }
+  // 본문 안 ```mermaid 블록을 그림으로(mindmap 은 접기 목록)
+  function renderDiagramsIn(box) {
+    if (!box) return;
+    box.querySelectorAll('pre > code.language-mermaid').forEach(codeEl => {
+      const code = codeEl.textContent.trim();
+      const pre = codeEl.parentElement;
+      if (/^mindmap\b/.test(code)) { pre.replaceWith(mindmapFigure(code)); return; }
+      const fig = document.createElement('figure');
+      pre.replaceWith(fig);
+      mermaidFigure(code, fig);
+    });
+  }
+  // PC 저장본 단추(문서 화면): 있는 것만 보인다
+  const DG_KINDS = [['m', '🧠 마인드맵'], ['f', '🔀 도식'], ['a', '🏛️ 아키파이']];
+  function storedDiagrams(id) { return ((S.index && S.index.diagrams) || {})[id] || null; }
+  function showStored(kind, dg, panel) {
+    if (panel.dataset.kind === kind && !panel.hidden) { panel.hidden = true; panel.dataset.kind = ''; return; }
+    panel.hidden = false;
+    panel.dataset.kind = kind;
+    panel.innerHTML = '<p class="small muted dg-note">PC 에서 AI 가 만든 저장본입니다 — 원문과 대조해 확인하세요.</p>';
+    if (kind === 'a') panel.appendChild(svgFigure(dg.a));
+    else if (/^mindmap\b/.test(dg[kind].trim())) panel.appendChild(mindmapFigure(dg[kind].trim()));
+    else { const fig = document.createElement('figure'); panel.appendChild(fig); mermaidFigure(dg[kind].trim(), fig); }
+  }
+
   async function gunzipJson(buf) {
     const u8 = new Uint8Array(buf);
     let text;
@@ -284,17 +448,24 @@
     const r = S.index.docs[i];
     if (!r) { $view.innerHTML = '<p class="muted center">문서를 찾을 수 없습니다.</p>'; return; }
     const rel = (r[C.rel] || []).map(j => docCard(j)).join('');
+    const dg = storedDiagrams(r[C.id]);
+    const dgBtns = dg ? DG_KINDS.filter(([k]) => dg[k]).map(([k, l]) => `<button type="button" class="dg-btn" data-dg="${k}">${l}</button>`).join('') : '';
     $view.innerHTML = `<article class="doc">
       <h1>${esc(r[C.title])}</h1>
       <div class="card-meta">${esc(catName(r))}${r[C.date] ? ' · ' + esc(r[C.date]) : ''} · ${Number(r[C.chars]).toLocaleString()}자</div>
       ${r[C.tags] ? `<div class="tags">${r[C.tags].split(' ').map(t => `<a href="#/search/${encodeURIComponent(t)}">#${esc(t)}</a>`).join(' ')}</div>` : ''}
-      <div class="doc-acts"><a href="#/ask/${i}">💬 AI 질문</a></div>
+      <div class="doc-acts"><a href="#/ask/${i}">💬 AI 질문</a>${dgBtns}</div>
+      <div id="dg-panel" class="dg-panel" hidden></div>
       <div id="body" class="md"><p class="muted">본문 받는 중…</p></div>
       ${rel ? `<h3 class="sec">관련 문서</h3>${rel}` : ''}</article>`;
     window.scrollTo(0, 0);
+    const panel = document.getElementById('dg-panel');
+    $view.querySelectorAll('[data-dg]').forEach(b => { b.onclick = () => showStored(b.dataset.dg, dg, panel); });
     try {
       const body = await docBody(i);
-      document.getElementById('body').innerHTML = body ? md(body) : '<p class="muted">본문이 비어 있습니다.</p>';
+      const box = document.getElementById('body');
+      box.innerHTML = body ? md(body) : '<p class="muted">본문이 비어 있습니다.</p>';
+      renderDiagramsIn(box);
     } catch (e) { onErr(e, '본문을 받지 못했습니다'); }
   }
 
@@ -471,6 +642,7 @@
     try {
       const text = LOCAL ? f.text : await downloadText(f.id);
       document.getElementById('body').innerHTML = md(text.replace(/^<!--[^\n]*-->\r?\n/, ''));
+      renderDiagramsIn(document.getElementById('body'));
     } catch (e) { onErr(e, '본문을 받지 못했습니다'); }
   }
 

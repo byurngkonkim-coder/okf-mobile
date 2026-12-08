@@ -153,3 +153,35 @@ header.hide { transform: translateY(-100%); }
 .seg button { margin: 0; text-align: left; }
 .seg button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .seg .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 7px; vertical-align: -2px; border: 1px solid rgba(0, 0, 0, .15); }
+
+/* 도식(12-08) — 본문 ```mermaid · PC 저장본(마인드맵·도식·아키파이). 폭에 맞춰 보이고, 눌러서 「크게 보기」 */
+.doc-acts .dg-btn { min-height: 40px; padding: 6px 12px; margin: 0 0 0 6px; font-size: 14px; border-radius: 12px; }
+.dg-panel { margin-top: 10px; }
+.dg-note { margin: 0 0 6px; }
+figure.dg { margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+figure.dg.dg-dark { background: #333; }
+.dg-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--side); font-size: 13px; color: var(--muted); font-weight: 600; }
+.dg-bar > span:first-child { margin-right: auto; }
+.dg-bar button { min-height: 34px; padding: 4px 10px; margin: 0; font-size: 13px; border-radius: 10px; }
+.dg-svg { padding: 8px; text-align: center; cursor: zoom-in; }
+.dg-svg svg, .dg-svg img { max-width: 100%; height: auto; }
+/* 마인드맵 — 세로 접기 목록, 깊이마다 한 색(포털 가로 트리와 같은 색) */
+.mm-tree, .mm-tree ul { list-style: none; margin: 0; padding: 0; }
+.mm-tree { padding: 10px 8px; font-size: 15px; line-height: 1.45; }
+.mm-tree ul { margin-left: 12px; padding-left: 10px; border-left: 2px solid #9fb2d6; }
+.mm-tree li { margin: 6px 0; }
+.mm-box { display: inline-block; padding: 6px 10px; border-radius: 8px; color: #1e293b; word-break: keep-all; overflow-wrap: anywhere; }
+.mm-tree summary { cursor: pointer; list-style: none; }
+.mm-tree summary::-webkit-details-marker { display: none; }
+.mm-tree summary::before { content: '▸ '; }
+.mm-tree details[open] > summary::before { content: '▾ '; }
+.mm-tree summary small { margin-left: 6px; font-size: 11px; opacity: .65; }
+.mm-d0 { background: #c7ccfb; font-weight: 700; } .mm-d1 { background: #bcd3f0; font-weight: 600; } .mm-d2 { background: #a6dbd0; } .mm-d3 { background: #a5ebbf; }
+/* 크게 보기 — 화면 전체 */
+.dg-zoom { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--card); }
+.dg-zoom .dg-bar { padding-top: calc(6px + env(safe-area-inset-top)); }
+.dg-zoom .dg-bar button[data-z="close"] { margin-left: auto; }
+.dg-pct { min-width: 44px; text-align: center; }
+.dg-stage { flex: 1; overflow: auto; padding: 8px; background: #fff; -webkit-overflow-scrolling: touch; }
+:root[data-theme="dark"] .dg-stage { background: #333; }
+.dg-stage > svg, .dg-stage > img { display: block; max-width: none; }
