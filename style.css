@@ -201,3 +201,22 @@ figure.dg.dg-dark { background: #333; }
 .dg-stage { flex: 1; overflow: auto; padding: 8px; background: #fff; -webkit-overflow-scrolling: touch; }
 :root[data-theme="dark"] .dg-stage { background: #333; }
 .dg-stage > svg, .dg-stage > img { display: block; max-width: none; }
+
+/* 책장 · 책 한 권 화면(12-10) — 도서분석은 책 단위: 책 카드(가진 자료 표시) → 개요·구조·장별·깊이 */
+.bk-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.bk-badge { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.bk-filters { padding-top: 4px; }
+.bk-more { display: block; width: 100%; margin: 10px 0; }
+.doc-acts a + a { margin-left: 6px; }
+.bk-tabs { display: flex; gap: 6px; margin: 12px 0 0; }
+.bk-tabs button { flex: 1; min-height: 40px; padding: 6px 4px; margin: 0; font-size: 15px; border-radius: 10px; background: var(--chip); border-color: transparent; color: var(--fg-2); }
+.bk-tabs button.on { background: var(--accent); color: var(--on-accent); }
+.book .md { border-top: 0; margin-top: 4px; }
+.book .md .card { margin: 7px 0; font-size: 16px; line-height: 1.65; }
+.bk-chap { border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; background: var(--side); }
+.bk-chap > summary { cursor: pointer; padding: 11px 12px; font-weight: 700; line-height: 1.45; list-style: none; }
+.bk-chap > summary::-webkit-details-marker { display: none; }
+.bk-chap > summary::before { content: '▸ '; color: var(--muted); }
+.bk-chap[open] > summary::before { content: '▾ '; }
+.bk-chap[open] > summary { border-bottom: 1px solid var(--line); }
+.bk-chap > :not(summary) { margin-left: 12px; margin-right: 12px; }

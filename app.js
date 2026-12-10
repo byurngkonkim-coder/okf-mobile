@@ -8,7 +8,7 @@
   const API = 'https://www.googleapis.com/drive/v3';
   // 로컬 시험: localhost 에서 ?local=1 이면 드라이브 대신 ./_local/(mobile_pack 사본)을 읽는다. 배포본에는 _local 이 없다.
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('local');
-  const C = { id: 0, title: 1, cat: 2, sum: 3, snip: 4, tags: 5, chars: 6, date: 7, type: 8, shard: 9, rel: 10, nb: 12 };
+  const C = { id: 0, title: 1, cat: 2, sum: 3, snip: 4, tags: 5, chars: 6, date: 7, type: 8, shard: 9, rel: 10, nb: 12, book: 13 };
   const CATEGORIES = ['전자무역 & 비즈니스', '관세행정 & 컨설팅', '경영 & 전략 기획', '일반 지식 & 도구',
     'AI & 테크놀로지', '인문·신앙 & 라이프', '글로벌 어학 & 영어', '생산성 & 도구'];
 
@@ -310,6 +310,7 @@
   }
   function useIndex(data) {
     S.index = data;
+    S.books = null;
     S.lex = OKFMobileSearch.buildIndex(data.docs);
     setStatus('');  // 12-08 머리줄 글자가 잘려 보였다 — 건수·갱신 시각은 첫 화면 머리말로 옮겼다
     return data;
@@ -446,6 +447,7 @@
     const box = document.getElementById('results');
     const filt = catFilter();
     if (!q && S.cat === NB && !S.nb) return renderNotebooks(box);
+    if (!q && S.cat === BOOK_CAT && bookMap().size) return renderBooks(box);   // 12-10 도서분석은 책장으로
     const nbHead = S.nb ? `<p class="small"><a href="#/" data-nbback>← 노트북 목록</a></p><h2>${esc(S.nb)}</h2>` : '';
     if (!q && (S.cat === HUB || S.nb)) {
       // 주제허브·한 노트북은 전부(날짜 순) — 최근 30건으로 자르지 않는다
@@ -465,13 +467,151 @@
       return;
     }
     const hits = uniqTitle(OKFMobileSearch.search(S.lex, q, filt).map(h => h.i));
-    box.innerHTML = nbHead + `<h3 class="sec">검색 결과 ${hits.length.toLocaleString()}건</h3>` +
+    const bks = !S.nb && (!S.cat || S.cat === BOOK_CAT) ? booksMatching(q) : [];
+    box.innerHTML = nbHead + (bks.length ? `<h3 class="sec">책 ${bks.length}권</h3>` + bks.map(bookCard).join('') : '') + `<h3 class="sec">검색 결과 ${hits.length.toLocaleString()}건</h3>` +
       (hits.length ? hits.slice(0, 50).map(i => docCard(i)).join('') : '<p class="muted center">결과가 없습니다. 다른 낱말로 찾아보세요.</p>');
     bindNbBack(box);
   }
   function bindNbBack(box) {
     const a = box.querySelector('[data-nbback]');
     if (a) a.onclick = e => { e.preventDefault(); S.nb = ''; S.cat = NB; location.hash = '#/'; };
+  }
+
+  // ── 책장 · 책 한 권 화면(12-10) ─────────────────────
+  // 도서분석 분야는 문서 목록 대신 책 단위로 보인다. 색인 행 13 = 책 이름(_tools/mobile_sync.py book_names), index.books = {책: 저자}.
+  //  한 책의 문서를 종류로 나눈다: sum 책 요약 · glance 한눈에 보기 · chap 장별 분석 · qa Q&A · raw 원문 · etc
+  const BOOK_CAT = '도서분석';
+  const BOOK_PAGE = 60;
+  function bookKind(r) {
+    const id = r[C.id];
+    if (id.includes('_00_책요약_')) return 'sum';
+    if (id.includes('_한눈에보기_')) return 'glance';
+    if (/_\d{2,3}_.*_도서분석_재구성/.test(id)) return 'chap';
+    if (/QA_/.test(id) || /^\[Q&A\]/.test(r[C.title])) return 'qa';
+    return r[C.type] === '일반' ? 'raw' : 'etc';
+  }
+  function bookMap() {
+    if (S.books) return S.books;
+    const m = new Map(), D = S.index.docs;
+    D.forEach((r, i) => {
+      const name = r[C.book];
+      if (!name) return;
+      let b = m.get(name);
+      if (!b) { b = { name, author: (S.index.books || {})[name] || '', sum: [], glance: [], chap: [], qa: [], raw: [], etc: [], date: '' }; m.set(name, b); }
+      const k = bookKind(r);
+      b[k].push(i);
+      if (k !== 'raw' && (r[C.date] || '') > b.date) b.date = r[C.date] || '';
+    });
+    const newest = (a, b) => (D[b][C.date] || '').localeCompare(D[a][C.date] || '') || D[b][C.chars] - D[a][C.chars];
+    m.forEach(b => {
+      b.sum.sort(newest); b.glance.sort(newest);
+      b.chap.sort((x, y) => D[x][C.id].localeCompare(D[y][C.id]));
+      b.mm = b.sum.concat(b.glance).map(i => (storedDiagrams(D[i][C.id]) || {}).m).find(Boolean) || '';
+      b.analyzed = b.sum.length + b.glance.length + b.chap.length > 0;
+      b.line = [b.sum[0], b.glance[0], b.chap[0]].filter(i => i != null).map(i => D[i][C.sum] || D[i][C.snip] || '').find(Boolean) || '';
+    });
+    S.books = m;
+    return m;
+  }
+  function bookBadges(b) {
+    const out = [];
+    if (b.sum.length) out.push('요약');
+    if (b.glance.length) out.push('한눈에 보기');
+    if (b.mm) out.push('마인드맵');
+    if (b.chap.length) out.push('장별 ' + b.chap.length);
+    if (b.qa.length) out.push('Q&A ' + b.qa.length);
+    if (b.raw.length) out.push('원문');
+    return out.map(t => `<span class="bk-badge">${esc(t)}</span>`).join('');
+  }
+  function bookCard(b) {
+    return `<a class="card" href="#/book/${encodeURIComponent(b.name)}">
+      <div class="card-title">${esc(b.name)}</div>
+      ${b.author ? `<div class="card-meta">${esc(b.author)}</div>` : ''}
+      ${b.line ? `<div class="card-sum">${esc(b.line.replace(/[*_\`#>]+/g, ''))}</div>` : ''}
+      <div class="bk-badges">${bookBadges(b)}</div></a>`;
+  }
+  const BOOK_FILTERS = [['all', '분석된 책', b => b.analyzed], ['glance', '한눈에 보기 있음', b => b.glance.length > 0],
+    ['chap', '장별 분석 있음', b => b.chap.length > 0], ['raw', '원문만 있는 책', b => !b.analyzed]];
+  function renderBooks(box) {
+    const f = BOOK_FILTERS.find(x => x[0] === S.bookFilter) || BOOK_FILTERS[0];
+    const list = [...bookMap().values()].filter(f[2])
+      .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, 'ko'));
+    const shown = list.slice(0, S.bookShown || BOOK_PAGE);
+    box.innerHTML = `<div class="chips bk-filters">${BOOK_FILTERS.map(x =>
+        `<button type="button" class="chip${x[0] === f[0] ? ' on' : ''}" data-bf="${x[0]}">${esc(x[1])}</button>`).join('')}</div>
+      <h3 class="sec">책 <span class="num">${list.length.toLocaleString()}</span>권</h3>
+      ${shown.length ? shown.map(bookCard).join('') : '<p class="muted center">해당하는 책이 없습니다.</p>'}
+      ${list.length > shown.length ? `<button type="button" id="bk-more" class="bk-more">더 보기 (${(list.length - shown.length).toLocaleString()}권 남음)</button>` : ''}`;
+    box.querySelectorAll('[data-bf]').forEach(b => { b.onclick = () => { S.bookFilter = b.dataset.bf; S.bookShown = BOOK_PAGE; renderBooks(box); }; });
+    const more = document.getElementById('bk-more');
+    if (more) more.onclick = () => { S.bookShown = (S.bookShown || BOOK_PAGE) + BOOK_PAGE; renderBooks(box); };
+  }
+  // 검색어가 책 제목·저자에 들어 있는 책(띄어쓰기 무시)
+  function booksMatching(q) {
+    const sq = t => String(t).replace(/\s+/g, '').toLowerCase(), k = sq(q);
+    if (!k) return [];
+    return [...bookMap().values()].filter(b => sq(b.name).includes(k) || sq(b.author).includes(k)).slice(0, 10);
+  }
+  // 본문에서 「## 머리글」 아래 글만(다음 같은 단계 머리글 앞까지). 없으면 ''
+  const stripFront = t => String(t || '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+  function mdSection(body, head) {
+    const parts = stripFront(body).split(/^(?=## )/m);
+    const hit = parts.find(p => p.startsWith('## ') && p.split('\n', 1)[0].includes(head));
+    return hit ? hit.slice(hit.indexOf('\n') + 1).trim() : '';
+  }
+  const BOOK_TABS = [['over', '개요'], ['map', '구조'], ['chap', '장별'], ['deep', '깊이']];
+  async function viewBook(name) {
+    const b = bookMap().get(name);
+    if (!b) { $view.innerHTML = '<p class="muted center">책을 찾을 수 없습니다.</p>'; return; }
+    const D = S.index.docs;
+    const has = { over: true, map: b.glance.length > 0 || !!b.mm, chap: b.sum.length > 0 || b.chap.length > 0, deep: true };
+    const tabs = BOOK_TABS.filter(t => has[t[0]]);
+    const askDoc = b.sum[0] != null ? b.sum[0] : (b.glance[0] != null ? b.glance[0] : b.chap[0]);
+    $view.innerHTML = `<article class="doc book">
+      <h1>${esc(b.name)}</h1>
+      <div class="card-meta">${b.author ? esc(b.author) + ' · ' : ''}도서분석${b.date ? ' · ' + esc(b.date) : ''}</div>
+      <div class="bk-badges">${bookBadges(b)}</div>
+      ${askDoc != null ? `<div class="doc-acts"><a href="#/ask/${askDoc}">AI에게 묻기</a></div>` : ''}
+      <div class="bk-tabs" role="tablist">${tabs.map(t => `<button type="button" role="tab" data-bt="${t[0]}">${t[1]}</button>`).join('')}</div>
+      <div id="bk-body" class="md"></div></article>`;
+    window.scrollTo(0, 0);
+    const box = document.getElementById('bk-body');
+    const cards = (idxs, label) => idxs.length ? `<h3 class="sec">${esc(label)} <span class="num">${idxs.length}</span></h3>` + idxs.map(i => docCard(i)).join('') : '';
+    const show = async tab => {
+      S.bookTab = tab;
+      $view.querySelectorAll('[data-bt]').forEach(x => { x.classList.toggle('on', x.dataset.bt === tab); x.setAttribute('aria-selected', x.dataset.bt === tab); });
+      box.innerHTML = '<p class="muted">받는 중…</p>';
+      try {
+        const sum = b.sum.length ? await docBody(b.sum[0]) : '';
+        const glance = b.glance.length && (tab === 'over' || tab === 'map') ? await docBody(b.glance[0]) : '';
+        if (S.bookTab !== tab || !document.body.contains(box)) return;   // 받는 사이 다른 탭·다른 화면으로 갔다
+        if (tab === 'over') {
+          const whole = mdSection(sum, '전체 요약'), ideas = mdSection(glance, '핵심 아이디어').split(/^### /m)[0].trim();
+          box.innerHTML = (b.line ? `<blockquote><p>${esc(b.line)}</p></blockquote>` : '') +
+            (whole ? '<h2>전체 요약</h2>' + md(whole) : '') + (ideas ? '<h2>핵심 아이디어</h2>' + md(ideas) : '') +
+            (!whole && !ideas ? `<p class="muted">${b.analyzed ? '이 책은 요약과 한눈에 보기가 아직 없습니다. 「장별」·「깊이」에서 있는 자료를 보세요.' : '이 책은 아직 분석 자료가 없고 원문만 있습니다. 「깊이」에서 원문을 열 수 있습니다.'}</p>` : '');
+        } else if (tab === 'map') {
+          box.innerHTML = glance ? md(stripFront(glance).replace(/^# [^\n]*\n/, '')) : '';
+          renderDiagramsIn(box);
+          if (b.mm && !box.querySelector('.mm')) box.prepend(mindmapFigure(b.mm.trim()));
+        } else if (tab === 'chap') {
+          const chapNo = i => (D[i][C.id].match(/_(\d{2,3})_/) || [])[1];
+          const units = mdSection(sum, '장별 요약').split(/^### /m).map(s => s.trim()).filter(Boolean).map(s => {
+            const title = s.split('\n', 1)[0].trim(), no = (title.match(/^(\d{1,3})\./) || [])[1];
+            const doc = no ? b.chap.find(i => Number(chapNo(i)) === Number(no)) : undefined;
+            return `<details class="bk-chap"><summary>${esc(title)}</summary>${md(s.slice(s.indexOf('\n') + 1))}
+              ${doc != null ? `<p><a href="#/doc/${doc}">이 장 분석 보기 (주장·근거·사례)</a></p>` : ''}</details>`;
+          });
+          box.innerHTML = units.length ? `<p class="small muted">장 제목을 누르면 요약이 펼쳐집니다.</p>` + units.join('') : cards(b.chap, '장별 분석');
+        } else {
+          box.innerHTML = cards(b.chap, '장별 분석') + cards(b.qa, 'Q&A') + cards(b.sum.concat(b.glance, b.etc), '요약·한눈에 보기 전문') + cards(b.raw, '원문') ||
+            '<p class="muted">자료가 없습니다.</p>';
+        }
+      } catch (e) { onErr(e, '책 자료를 받지 못했습니다'); }
+    };
+    $view.querySelectorAll('[data-bt]').forEach(x => { x.onclick = () => show(x.dataset.bt); });
+    show(tabs.some(t => t[0] === S.bookTab) && S.bookOpen === name ? S.bookTab : 'over');
+    S.bookOpen = name;
   }
 
   async function viewDoc(i) {
@@ -484,7 +624,7 @@
       <h1>${esc(niceTitle(r[C.title]))}</h1>
       <div class="card-meta">${esc(catName(r))}${r[C.date] ? ' · ' + esc(r[C.date]) : ''} · ${Number(r[C.chars]).toLocaleString()}자</div>
       ${r[C.tags] ? `<div class="tags">${r[C.tags].split(' ').map(t => `<a href="#/search/${encodeURIComponent(t)}">#${esc(t)}</a>`).join(' ')}</div>` : ''}
-      <div class="doc-acts"><a href="#/ask/${i}">AI에게 묻기</a>${dgBtns}</div>
+      <div class="doc-acts"><a href="#/ask/${i}">AI에게 묻기</a>${r[C.book] ? `<a href="#/book/${encodeURIComponent(r[C.book])}">책 화면</a>` : ''}${dgBtns}</div>
       <div id="dg-panel" class="dg-panel" hidden></div>
       <div id="body" class="md"><p class="muted">본문 받는 중…</p></div>
       ${rel ? `<h3 class="sec">관련 문서</h3>${rel}` : ''}</article>`;
@@ -729,12 +869,13 @@
     document.getElementById('btn-back').hidden = !h;
     if (!signedIn()) { document.getElementById('tabs').hidden = true; viewLogin(); return; }
     document.getElementById('tabs').hidden = false;
-    const tab = ({ '': 'home', search: 'home', nb: 'home', cat: 'home', settings: 'settings', new: 'settings', mine: 'settings' }[page] || '');
+    const tab = ({ '': 'home', search: 'home', nb: 'home', cat: 'home', book: 'home', settings: 'settings', new: 'settings', mine: 'settings' }[page] || '');
     document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
     $top.classList.remove('hide');
     try {
       if (!S.index && !(await loadIndex())) { viewNoData(); return; }
       if (page === 'doc') return viewDoc(Number(arg));
+      if (page === 'book') return viewBook(decodeURIComponent(location.hash.replace(/^#\/book\//, '')));
       if (page === 'nb') {
         // #/nb/<노트북>[/<검색어>] — 노트북 이름에 / 가 있을 수 있어 디코드 전 주소로 나눈다
         const [n, nq] = location.hash.replace(/^#\/nb\//, '').split('/').map(decodeURIComponent);
